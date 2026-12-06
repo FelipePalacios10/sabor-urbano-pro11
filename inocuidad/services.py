@@ -20,6 +20,20 @@ from inocuidad.models import (
 MAX_FOTO_BYTES = 25 * 1024 * 1024  # 25 MB
 EXTENSIONES_PERMITIDAS = {'.jpg', '.jpeg', '.png', '.webp'}
 
+TRANSICIONES_POR_ROL = {
+    'JEFE_LOCAL': {
+        'CON_DESVIACION': ['EN_CORRECCION'],
+    },
+    'SUPERVISOR': {
+        'CON_DESVIACION': ['EN_CORRECCION', 'ESCALADO_SEREMI'],
+        'EN_CORRECCION': ['ESCALADO_SEREMI'],
+    },
+    'ADMIN': {
+        'CON_DESVIACION': ['EN_CORRECCION', 'ESCALADO_SEREMI'],
+        'EN_CORRECCION': ['ESCALADO_SEREMI'],
+    },
+}
+
 
 class ErrorValidacionInspeccion(Exception):
     pass
@@ -201,28 +215,6 @@ def registrar_inspeccion_completa(
     ruta_json = escribir_bitacora_json(inspeccion, caso, evidencia)
     return inspeccion, caso, evidencia, ruta_json
 
-TRANSICIONES_POR_ROL = {
-    'JEFE_LOCAL': {
-        'CON_DESVIACION': ['EN_CORRECCION', 'CORREGIDO_PENDIENTE_REVISION'],
-        'EN_CORRECCION': ['CORREGIDO_PENDIENTE_REVISION'],
-        'ESCALADO': ['EN_CORRECCION'],
-    },
-    'SUPERVISOR': {
-        'CON_DESVIACION': ['EN_CORRECCION', 'ESCALADO'],
-        'EN_CORRECCION': ['ESCALADO', 'CON_DESVIACION'],
-        'CORREGIDO_PENDIENTE_REVISION': ['CERRADO_EXITOSO', 'CON_DESVIACION'],
-        'ESCALADO': ['EN_CORRECCION', 'CERRADO_EXITOSO'],
-    },
-    'ADMIN': {
-        'CON_DESVIACION': ['EN_CORRECCION', 'CORREGIDO_PENDIENTE_REVISION', 'ESCALADO', 'CERRADO_EXITOSO'],
-        'EN_CORRECCION': ['CORREGIDO_PENDIENTE_REVISION', 'ESCALADO', 'CERRADO_EXITOSO', 'CON_DESVIACION'],
-        'CORREGIDO_PENDIENTE_REVISION': ['CERRADO_EXITOSO', 'CON_DESVIACION'],
-        'ESCALADO': ['EN_CORRECCION', 'CERRADO_EXITOSO', 'CON_DESVIACION'],
-        'CERRADO_OK': ['CON_DESVIACION'],
-        'CERRADO_EXITOSO': ['CON_DESVIACION'],
-    },
-}
-
 
 @transaction.atomic
 def cambiar_estado_caso(
@@ -234,7 +226,7 @@ def cambiar_estado_caso(
     texto_justificacion = (justificacion or '').strip()
     if len(texto_justificacion) < 5:
         raise ErrorValidacionInspeccion(
-            'Debes ingresar una justificación o acción correctiva de al menos 5 caracteres para auditoría.'
+            'Debes ingresar una acción correctiva o justificación de al menos 5 caracteres para auditoría.'
         )
 
     if usuario.rol == 'JEFE_LOCAL':
@@ -265,6 +257,69 @@ def cambiar_estado_caso(
         justificacion=(
             f'Caso #{caso.id_caso} ({estado_anterior} -> {nuevo_estado}) '
             f'por {usuario.nombre} [{usuario.rol}]: {texto_justificacion}'
+        ),
+    )
+
+    return caso
+
+
+@transaction.atomic
+def registrar_reinspeccion_caso(
+    caso: Caso,
+    usuario: Usuario,
+    temperatura_segunda: float,
+    observaciones: str,
+    archivo_foto=None,
+) -> Caso:
+    if usuario.rol not in ['INSPECTOR', 'SUPERVISOR', 'ADMIN']:
+        raise ErrorValidacionInspeccion('Solo un Inspector (2da visita), Supervisor o Admin puede registrar reinspección.')
+
+    if caso.estado_actual != 'EN_CORRECCION':
+        raise ErrorValidacionInspeccion(
+            f'La reinspección solo aplica cuando el caso está en EN_CORRECCION (estado actual: {caso.estado_actual}).'
+        )
+
+    texto_obs = (observaciones or '').strip()
+    if len(texto_obs) < 5:
+        raise ErrorValidacionInspeccion('Debes ingresar observaciones de la 2da visita (mínimo 5 caracteres).')
+
+    detalle_foto = ''
+    if archivo_foto:
+        ruta_foto, hash_foto, _ = validar_y_guardar_foto(archivo_foto)
+        detalle_foto = f' | Foto 2da visita: {ruta_foto} (SHA-256: {hash_foto[:16]}...)'
+
+    regla_segunda = evaluar_matriz_riesgo(caso.inspeccion.area_protocolo, temperatura_segunda)
+    estado_anterior = caso.estado_actual
+
+    HistorialEstado.objects.create(
+        caso=caso,
+        usuario=usuario,
+        estado_anterior=estado_anterior,
+        estado_nuevo='REINSPECCION',
+    )
+
+    if regla_segunda.severidad == 'CONFORME':
+        estado_final = 'CERRADO_EXITOSO'
+    else:
+        estado_final = 'ESCALADO_SEREMI'
+
+    caso.estado_actual = estado_final
+    caso.save(update_fields=['estado_actual'])
+
+    HistorialEstado.objects.create(
+        caso=caso,
+        usuario=usuario,
+        estado_anterior='REINSPECCION',
+        estado_nuevo=estado_final,
+    )
+
+    LogAuditoria.objects.create(
+        usuario=usuario,
+        accion=f'REINSPECCION_CASO_{caso.id_caso}',
+        justificacion=(
+            f'2da visita Caso #{caso.id_caso}: {temperatura_segunda}°C -> {regla_segunda.severidad} '
+            f'({estado_anterior} -> REINSPECCION -> {estado_final}). '
+            f'Obs: {texto_obs}{detalle_foto}'
         ),
     )
 

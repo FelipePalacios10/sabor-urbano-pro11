@@ -11,7 +11,7 @@
         h2, h3 { margin-top: 0; color: #38bdf8; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; font-size: 14px; }
         label { display: block; margin-top: 12px; font-size: 13px; color: #cbd5e1; }
-        select, textarea { width: 100%; padding: 10px; margin-top: 6px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; box-sizing: border-box; }
+        select, input, textarea { width: 100%; padding: 10px; margin-top: 6px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; box-sizing: border-box; }
         button { margin-top: 14px; padding: 10px 16px; border: none; border-radius: 6px; background: #0284c7; color: #fff; font-weight: bold; cursor: pointer; }
         a.btn { display: inline-block; padding: 9px 14px; border-radius: 6px; background: #334155; color: #f8fafc; text-decoration: none; font-size: 13px; margin-bottom: 14px; }
         .msg-ok { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
@@ -36,9 +36,9 @@
         <div class="grid">
             <div><strong>Estado actual:</strong> {{ caso.get_estado_actual_display }}</div>
             <div><strong>Severidad:</strong> {{ caso.matriz.get_severidad_display }}</div>
-            <div><strong>Temperatura:</strong> {{ caso.inspeccion.temperatura }} °C</div>
+            <div><strong>Temperatura inicial:</strong> {{ caso.inspeccion.temperatura }} °C</div>
             <div><strong>Área:</strong> {{ caso.inspeccion.area_protocolo }}</div>
-            <div><strong>Inspector:</strong> {{ caso.inspeccion.usuario.nombre }}</div>
+            <div><strong>Inspector 1ra visita:</strong> {{ caso.inspeccion.usuario.nombre }}</div>
             <div><strong>Fecha límite:</strong> {% if caso.fecha_limite %}{{ caso.fecha_limite|date:"d/m/Y H:i" }}{% else %}—{% endif %}</div>
         </div>
         <p style="margin-top:14px;font-size:13px;color:#cbd5e1;"><strong>Observaciones:</strong> {{ caso.inspeccion.observaciones|default:"Sin observaciones" }}</p>
@@ -55,6 +55,7 @@
             <h3>Acción del Rol ({{ usuario.get_rol_display }})</h3>
             <form method="post">
                 {% csrf_token %}
+                <input type="hidden" name="tipo_accion" value="cambio_estado">
                 <label for="nuevo_estado">Nuevo estado del caso</label>
                 <select id="nuevo_estado" name="nuevo_estado" required>
                     {% for est in transiciones_disponibles %}
@@ -63,9 +64,33 @@
                 </select>
 
                 <label for="justificacion">Acción correctiva / justificación (obligatoria para auditoría)</label>
-                <textarea id="justificacion" name="justificacion" rows="3" placeholder="Describe la medida aplicada o el motivo de la resolución..." required></textarea>
+                <textarea id="justificacion" name="justificacion" rows="3" placeholder="Describe la medida aplicada o el motivo del escalamiento..." required></textarea>
 
                 <button type="submit">Registrar Cambio de Estado</button>
+            </form>
+        </div>
+    {% endif %}
+
+    {% if puede_reinspeccionar %}
+        <div class="card">
+            <h3>2da Visita / Reinspección ({{ usuario.get_rol_display }})</h3>
+            <p style="font-size:13px;color:#94a3b8;margin-top:0;">
+                Si la 2da temperatura queda <strong>Conforme</strong>, el caso pasa a <strong>CERRADO_EXITOSO</strong>. Si sigue fuera de rango, pasa a <strong>ESCALADO_SEREMI</strong>.
+            </p>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                <input type="hidden" name="tipo_accion" value="reinspeccion">
+
+                <label for="temperatura_segunda">2da temperatura registrada (°C)</label>
+                <input type="number" step="0.1" id="temperatura_segunda" name="temperatura_segunda" placeholder="Ej: -15.0 (Conforme) o -3.0 (Fuera de rango)" required>
+
+                <label for="foto_2da">Foto de 2da visita (opcional, máx. 25 MB)</label>
+                <input type="file" id="foto_2da" name="foto_2da" accept=".jpg,.jpeg,.png,.webp">
+
+                <label for="observaciones_2da">Observaciones de la 2da visita (obligatoria)</label>
+                <textarea id="observaciones_2da" name="observaciones_2da" rows="3" placeholder="Detalle de la medición en la segunda visita..." required></textarea>
+
+                <button type="submit">Registrar Reinspección</button>
             </form>
         </div>
     {% endif %}

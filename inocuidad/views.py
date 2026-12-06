@@ -14,6 +14,7 @@ from inocuidad.services import (
     TRANSICIONES_POR_ROL,
     registrar_inspeccion_completa,
     cambiar_estado_caso,
+    registrar_reinspeccion_caso,
 )
 
 
@@ -89,7 +90,7 @@ def vista_panel(request):
         'usuario': usuario,
         'total_locales': locales.count(),
         'total_casos': casos.count(),
-        'casos_activos': casos.exclude(estado_actual__in=['CERRADO_OK', 'CERRADO_EXITOSO']).count(),
+        'casos_activos': casos.exclude(estado_actual__in=['CERRADO_OK', 'CERRADO_EXITOSO', 'ESCALADO_SEREMI']).count(),
         'casos': casos[:25],
         'puede_inspeccionar': usuario.rol in ['INSPECTOR', 'SUPERVISOR', 'ADMIN'],
         'puede_ver_auditoria': usuario.rol in ['SECRETARIA', 'SUPERVISOR', 'ADMIN'],
@@ -169,12 +170,31 @@ def vista_detalle_caso(request, caso_id: int):
             return redirect('panel')
 
     if request.method == 'POST':
-        nuevo_estado = request.POST.get('nuevo_estado', '').strip()
-        justificacion = request.POST.get('justificacion', '').strip()
+        tipo_accion = request.POST.get('tipo_accion', 'cambio_estado').strip()
         try:
-            cambiar_estado_caso(caso, usuario, nuevo_estado, justificacion)
-            messages.success(request, f'Caso #{caso.id_caso} actualizado a {caso.get_estado_actual_display()}.')
+            if tipo_accion == 'reinspeccion':
+                temp_2da = float(request.POST.get('temperatura_segunda', '').replace(',', '.'))
+                obs_2da = request.POST.get('observaciones_2da', '')
+                foto_2da = request.FILES.get('foto_2da')
+                registrar_reinspeccion_caso(
+                    caso=caso,
+                    usuario=usuario,
+                    temperatura_segunda=temp_2da,
+                    observaciones=obs_2da,
+                    archivo_foto=foto_2da,
+                )
+                messages.success(
+                    request,
+                    f'2da visita registrada en Caso #{caso.id_caso}. Nuevo estado: {caso.get_estado_actual_display()}.',
+                )
+            else:
+                nuevo_estado = request.POST.get('nuevo_estado', '').strip()
+                justificacion = request.POST.get('justificacion', '').strip()
+                cambiar_estado_caso(caso, usuario, nuevo_estado, justificacion)
+                messages.success(request, f'Caso #{caso.id_caso} actualizado a {caso.get_estado_actual_display()}.')
             return redirect('detalle_caso', caso_id=caso.id_caso)
+        except ValueError:
+            messages.error(request, 'Debes ingresar una temperatura numérica válida para la 2da visita.')
         except ErrorValidacionInspeccion as err:
             messages.error(request, str(err))
 
@@ -185,6 +205,10 @@ def vista_detalle_caso(request, caso_id: int):
     )
 
     transiciones_disponibles = TRANSICIONES_POR_ROL.get(usuario.rol, {}).get(caso.estado_actual, [])
+    puede_reinspeccionar = (
+        usuario.rol in ['INSPECTOR', 'SUPERVISOR', 'ADMIN']
+        and caso.estado_actual == 'EN_CORRECCION'
+    )
     historial = HistorialEstado.objects.select_related('usuario').filter(caso=caso).order_by('-fecha_cambio')
 
     contexto = {
@@ -193,6 +217,7 @@ def vista_detalle_caso(request, caso_id: int):
         'historial': historial,
         'transiciones_disponibles': transiciones_disponibles,
         'puede_gestionar_caso': usuario.rol in ['JEFE_LOCAL', 'SUPERVISOR', 'ADMIN'] and bool(transiciones_disponibles),
+        'puede_reinspeccionar': puede_reinspeccionar,
     }
     return render(request, 'inocuidad/detalle_caso.html', contexto)
 
