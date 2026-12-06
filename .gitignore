@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+*.sqlite3
+database.db
+uploads/*
+!uploads/.gitkeep
+bitacora_json/*
+!bitacora_json/.gitkeep
+.vscode/
