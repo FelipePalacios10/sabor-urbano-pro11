@@ -12,7 +12,7 @@ class Usuario(models.Model):
     id_usuario = models.AutoField(primary_key=True)
     nombre = models.CharField(max_length=120)
     email = models.EmailField(unique=True)
-    password_hash = models.CharField(max_length=255)
+    password_hash = models.CharField(max_length=60)
     rol = models.CharField(max_length=20, choices=ROLES)
     local_asignado = models.ForeignKey(
         'Local', on_delete=models.SET_NULL, null=True, blank=True, related_name='usuarios'

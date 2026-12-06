@@ -1,8 +1,9 @@
 from pathlib import Path
+import bcrypt
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
-from inocuidad.models import Local, Caso, MatrizRiesgo, HistorialEstado, LogAuditoria
+from inocuidad.models import Local, Usuario, Caso, MatrizRiesgo, HistorialEstado, LogAuditoria
 from inocuidad.auth_utils import (
     SESSION_USER_ID_KEY,
     autenticar_usuario,
@@ -94,6 +95,8 @@ def vista_panel(request):
         'casos': casos[:25],
         'puede_inspeccionar': usuario.rol in ['INSPECTOR', 'SUPERVISOR', 'ADMIN'],
         'puede_ver_auditoria': usuario.rol in ['SECRETARIA', 'SUPERVISOR', 'ADMIN'],
+        'puede_parametrizar_matriz': usuario.rol in ['ADMIN', 'SUPERVISOR'],
+        'puede_gestionar_usuarios': usuario.rol == 'ADMIN',
         'permisos': permisos_por_rol.get(usuario.rol, []),
     }
     return render(request, 'inocuidad/panel.html', contexto)
@@ -249,5 +252,148 @@ def vista_auditoria_bitacoras(request):
             'usuario': usuario,
             'logs': logs,
             'archivos_json': archivos_json,
+        },
+    )
+
+
+@login_requerido_rbac(roles_permitidos=['ADMIN', 'SUPERVISOR'])
+def vista_matriz_riesgo(request):
+    usuario = request.usuario_actual
+    reglas = MatrizRiesgo.objects.all().order_by('area_protocolo', 'temp_min')
+
+    if request.method == 'POST':
+        regla_id = request.POST.get('regla_id')
+        regla = get_object_or_404(MatrizRiesgo, pk=regla_id)
+        try:
+            temp_min = float(request.POST.get('temp_min', '').replace(',', '.'))
+            temp_max = float(request.POST.get('temp_max', '').replace(',', '.'))
+            plazo_horas = int(request.POST.get('plazo_horas', '0'))
+
+            if temp_min > temp_max:
+                messages.error(request, 'La temperatura mínima no puede ser mayor que la temperatura máxima.')
+                return redirect('matriz_riesgo')
+
+            if regla.severidad != 'CONFORME' and plazo_horas <= 0:
+                messages.error(request, 'El plazo en horas debe ser mayor a 0 para reglas con desviación.')
+                return redirect('matriz_riesgo')
+
+            anterior = f'[{regla.temp_min}°C a {regla.temp_max}°C, plazo={regla.plazo_horas}h]'
+            regla.temp_min = temp_min
+            regla.temp_max = temp_max
+            regla.plazo_horas = max(0, plazo_horas)
+            regla.save(update_fields=['temp_min', 'temp_max', 'plazo_horas'])
+
+            LogAuditoria.objects.create(
+                usuario=usuario,
+                accion=f'PARAMETRIZACION_MATRIZ_{regla.pk}',
+                justificacion=(
+                    f'Matriz actualizada ({regla.area_protocolo} - {regla.severidad}): '
+                    f'{anterior} -> [{temp_min}°C a {temp_max}°C, plazo={regla.plazo_horas}h] '
+                    f'por {usuario.nombre} [{usuario.rol}].'
+                ),
+            )
+            messages.success(
+                request,
+                f'Regla "{regla.area_protocolo} - {regla.get_severidad_display()}" actualizada y auditada.',
+            )
+            return redirect('matriz_riesgo')
+        except ValueError:
+            messages.error(request, 'Ingresa valores numéricos válidos para temperaturas y plazo en horas.')
+
+    return render(
+        request,
+        'inocuidad/matriz_riesgo.html',
+        {
+            'usuario': usuario,
+            'reglas': reglas,
+        },
+    )
+
+
+@login_requerido_rbac(roles_permitidos=['ADMIN'])
+def vista_usuarios(request):
+    usuario_actual = request.usuario_actual
+    locales = Local.objects.all().order_by('id_local')
+    usuarios = Usuario.objects.select_related('local_asignado').all().order_by('id_usuario')
+
+    if request.method == 'POST':
+        accion_form = request.POST.get('accion_form', 'crear').strip()
+
+        if accion_form == 'toggle_activo':
+            target_id = request.POST.get('usuario_id')
+            target_user = get_object_or_404(Usuario, pk=target_id)
+            if target_user.pk == usuario_actual.pk:
+                messages.error(request, 'No puedes desactivar tu propia cuenta activa.')
+                return redirect('gestion_usuarios')
+
+            target_user.activo = not target_user.activo
+            target_user.save(update_fields=['activo'])
+            estado_txt = 'ACTIVADO' if target_user.activo else 'DESACTIVADO (BAJA)'
+
+            LogAuditoria.objects.create(
+                usuario=usuario_actual,
+                accion=f'RF07_USUARIO_{estado_txt}_{target_user.pk}',
+                justificacion=(
+                    f'RF07: Usuario {target_user.email} ({target_user.rol}) marcado como {estado_txt} '
+                    f'por {usuario_actual.nombre} [{usuario_actual.rol}].'
+                ),
+            )
+            messages.success(request, f'Usuario {target_user.email} ahora está {estado_txt}.')
+            return redirect('gestion_usuarios')
+
+        nombre = request.POST.get('nombre', '').strip()
+        email = request.POST.get('email', '').strip().lower()
+        password_plano = request.POST.get('password', '')
+        rol = request.POST.get('rol', 'INSPECTOR').strip()
+        local_id = request.POST.get('local_id', '').strip()
+
+        if len(nombre) < 3 or '@' not in email or len(password_plano) < 6:
+            messages.error(request, 'Completa nombre (mín. 3), correo válido y contraseña (mín. 6 caracteres).')
+            return redirect('gestion_usuarios')
+
+        if Usuario.objects.filter(email__iexact=email).exists():
+            messages.error(request, f'Ya existe un usuario registrado con el correo {email}.')
+            return redirect('gestion_usuarios')
+
+        local_obj = None
+        if rol == 'JEFE_LOCAL':
+            if not local_id:
+                messages.error(request, 'Debes asignar un local para el rol JEFE_LOCAL.')
+                return redirect('gestion_usuarios')
+            local_obj = get_object_or_404(Local, pk=int(local_id))
+
+        hash_bcrypt = bcrypt.hashpw(
+            password_plano.encode('utf-8'),
+            bcrypt.gensalt(rounds=12),
+        ).decode('utf-8')
+
+        nuevo_usuario = Usuario.objects.create(
+            nombre=nombre,
+            email=email,
+            password_hash=hash_bcrypt,
+            rol=rol,
+            local_asignado=local_obj,
+            activo=True,
+        )
+
+        LogAuditoria.objects.create(
+            usuario=usuario_actual,
+            accion=f'RF07_ALTA_USUARIO_{nuevo_usuario.pk}',
+            justificacion=(
+                f'RF07: Alta de usuario {nuevo_usuario.email} con rol {nuevo_usuario.rol}'
+                f'{f" en {local_obj.nombre_local}" if local_obj else ""} '
+                f'por {usuario_actual.nombre} [{usuario_actual.rol}].'
+            ),
+        )
+        messages.success(request, f'Usuario "{nuevo_usuario.nombre}" ({nuevo_usuario.rol}) creado correctamente.')
+        return redirect('gestion_usuarios')
+
+    return render(
+        request,
+        'inocuidad/usuarios.html',
+        {
+            'usuario': usuario_actual,
+            'usuarios': usuarios,
+            'locales': locales,
         },
     )

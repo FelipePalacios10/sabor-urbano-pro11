@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sabor Urbano - Administración de Usuarios (RF07)</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
+        .wrap { max-width: 980px; margin: 0 auto; }
+        .card { background: #1e293b; padding: 20px; border-radius: 10px; margin-bottom: 18px; }
+        h2, h3 { margin-top: 0; color: #38bdf8; }
+        a.btn { display: inline-block; padding: 9px 14px; border-radius: 6px; background: #334155; color: #f8fafc; text-decoration: none; font-size: 13px; margin-bottom: 14px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+        label { display: block; margin-top: 10px; font-size: 13px; color: #cbd5e1; }
+        input, select { width: 100%; padding: 9px; margin-top: 5px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; box-sizing: border-box; }
+        button.primary { margin-top: 14px; padding: 10px 16px; border: none; border-radius: 6px; background: #16a34a; color: #fff; font-weight: bold; cursor: pointer; }
+        button.small { padding: 6px 10px; border: none; border-radius: 6px; background: #334155; color: #fff; font-size: 12px; cursor: pointer; }
+        .msg-ok { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
+        .msg-err { background: #7f1d1d; color: #fecaca; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
+        th { background: #020617; color: #94a3b8; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <a class="btn" href="{% url 'panel' %}">← Volver al Panel</a>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="{% if message.tags == 'error' %}msg-err{% else %}msg-ok{% endif %}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="card">
+        <h2>Administración de Usuarios (RF07)</h2>
+        <h3>Alta de Usuario</h3>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="accion_form" value="crear">
+            <div class="grid">
+                <div>
+                    <label for="nombre">Nombre completo</label>
+                    <input type="text" id="nombre" name="nombre" required>
+                </div>
+                <div>
+                    <label for="email">Correo electrónico</label>
+                    <input type="email" id="email" name="email" required>
+                </div>
+                <div>
+                    <label for="password">Contraseña inicial</label>
+                    <input type="password" id="password" name="password" required>
+                </div>
+                <div>
+                    <label for="rol">Rol</label>
+                    <select id="rol" name="rol" required>
+                        <option value="INSPECTOR">INSPECTOR</option>
+                        <option value="JEFE_LOCAL">JEFE_LOCAL</option>
+                        <option value="SUPERVISOR">SUPERVISOR</option>
+                        <option value="SECRETARIA">SECRETARIA</option>
+                        <option value="ADMIN">ADMIN</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="local_id">Local asignado (si es JEFE_LOCAL)</label>
+                    <select id="local_id" name="local_id">
+                        <option value="">— Sin local asignado —</option>
+                        {% for l in locales %}
+                            <option value="{{ l.pk }}">{{ l.nombre_local }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <button class="primary" type="submit">Crear Usuario</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3>Usuarios Registrados</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Nombre</th>
+                    <th>Correo</th>
+                    <th>Rol</th>
+                    <th>Local</th>
+                    <th>Estado</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in usuarios %}
+                    <tr>
+                        <td>{{ u.pk }}</td>
+                        <td>{{ u.nombre }}</td>
+                        <td>{{ u.email }}</td>
+                        <td><strong>{{ u.rol }}</strong></td>
+                        <td>{% if u.local_asignado %}{{ u.local_asignado.nombre_local }}{% else %}—{% endif %}</td>
+                        <td>{% if u.activo %}Activo{% else %}Inactivo (Baja){% endif %}</td>
+                        <td>
+                            <form method="post" style="display:inline;">
+                                {% csrf_token %}
+                                <input type="hidden" name="accion_form" value="toggle_activo">
+                                <input type="hidden" name="usuario_id" value="{{ u.pk }}">
+                                <button class="small" type="submit">
+                                    {% if u.activo %}Dar de baja{% else %}Reactivar{% endif %}
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>

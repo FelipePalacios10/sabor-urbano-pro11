@@ -3,73 +3,71 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sabor Urbano - Panel</title>
+    <title>Sabor Urbano - Panel de Inocuidad</title>
     <style>
         body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
-        .top { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 20px; border-radius: 8px; flex-wrap: wrap; gap: 12px; }
-        .badge { background: #0284c7; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; }
-        .btn-primary { background: #16a34a; color: #fff; padding: 9px 14px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; }
-        .btn-sec { background: #334155; color: #fff; padding: 9px 14px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; margin-left: 8px; }
-        a.logout { color: #fca5a5; text-decoration: none; font-weight: bold; margin-left: 16px; font-size: 14px; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 20px; }
-        .box { background: #1e293b; padding: 18px; border-radius: 8px; }
-        .msg { background: #14532d; color: #bbf7d0; padding: 12px 14px; border-radius: 6px; margin-top: 14px; font-size: 14px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 22px; background: #1e293b; border-radius: 8px; overflow: hidden; font-size: 13px; }
-        th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #334155; }
-        th { background: #020617; color: #94a3b8; text-transform: uppercase; font-size: 11px; }
-        a.caso-link { color: #38bdf8; text-decoration: none; font-weight: bold; }
-        .sev-CONFORME { color: #4ade80; font-weight: bold; }
-        .sev-FALLA_LEVE { color: #facc15; font-weight: bold; }
-        .sev-FALLA_CRITICA { color: #f87171; font-weight: bold; }
+        .wrap { max-width: 1120px; margin: 0 auto; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 20px; border-radius: 10px; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+        .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
+        .card { background: #1e293b; padding: 18px; border-radius: 10px; }
+        .card h3 { margin: 0 0 8px 0; font-size: 13px; color: #94a3b8; text-transform: uppercase; }
+        .card .num { font-size: 28px; font-weight: bold; color: #38bdf8; }
+        .btn-logout { background: #dc2626; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; }
+        .btn-primary { background: #16a34a; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; }
+        .btn-sec { background: #0284c7; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; }
+        .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .msg-ok { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
+        .msg-err { background: #7f1d1d; color: #fecaca; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
+        table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; font-size: 13px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #334155; }
+        th { background: #020617; color: #94a3b8; font-size: 12px; text-transform: uppercase; }
+        a.caso-link { color: #38bdf8; font-weight: bold; text-decoration: none; }
+        ul { margin: 6px 0 0 0; padding-left: 18px; color: #cbd5e1; font-size: 14px; }
     </style>
 </head>
 <body>
-    <div class="top">
+<div class="wrap">
+    <div class="topbar">
         <div>
-            <strong>Sabor Urbano</strong> — {{ usuario.nombre }}
-            <span class="badge">{{ usuario.rol }}</span>
-            {% if usuario.local_asignado %}
-                <span style="font-size:13px;color:#cbd5e1;margin-left:8px;">({{ usuario.local_asignado.nombre_local }})</span>
-            {% endif %}
+            <strong>{{ usuario.nombre }}</strong> · Rol: <strong>{{ usuario.rol }}</strong>
+            {% if usuario.local_asignado %} · Local: <strong>{{ usuario.local_asignado.nombre_local }}</strong>{% endif %}
         </div>
-        <div>
+        <div class="actions">
             {% if puede_inspeccionar %}
                 <a class="btn-primary" href="{% url 'nueva_inspeccion' %}">+ Nueva Inspección</a>
             {% endif %}
             {% if puede_ver_auditoria %}
                 <a class="btn-sec" href="{% url 'auditoria_bitacoras' %}">Bitácoras y Auditoría</a>
             {% endif %}
-            <a class="logout" href="{% url 'logout' %}">Cerrar sesión</a>
+            {% if puede_parametrizar_matriz %}
+                <a class="btn-sec" href="{% url 'matriz_riesgo' %}">Matriz de Riesgo</a>
+            {% endif %}
+            {% if puede_gestionar_usuarios %}
+                <a class="btn-sec" href="{% url 'gestion_usuarios' %}">Usuarios (RF07)</a>
+            {% endif %}
+            <a class="btn-logout" href="{% url 'logout' %}">Cerrar sesión</a>
         </div>
     </div>
 
     {% if messages %}
         {% for message in messages %}
-            <div class="msg">{{ message }}</div>
+            <div class="{% if message.tags == 'error' %}msg-err{% else %}msg-ok{% endif %}">{{ message }}</div>
         {% endfor %}
     {% endif %}
 
-    <div class="grid">
-        <div class="box">
-            <div style="color:#94a3b8;font-size:13px;">Locales visibles</div>
-            <div style="font-size:28px;font-weight:bold;margin-top:6px;">{{ total_locales }}</div>
-        </div>
-        <div class="box">
-            <div style="color:#94a3b8;font-size:13px;">Total casos</div>
-            <div style="font-size:28px;font-weight:bold;margin-top:6px;">{{ total_casos }}</div>
-        </div>
-        <div class="box">
-            <div style="color:#94a3b8;font-size:13px;">Casos abiertos</div>
-            <div style="font-size:28px;font-weight:bold;margin-top:6px;color:#facc15;">{{ casos_activos }}</div>
-        </div>
-        <div class="box">
-            <div style="color:#94a3b8;font-size:13px;">Permisos de tu rol</div>
-            <ul style="margin:8px 0 0;padding-left:18px;font-size:13px;">
-                {% for p in permisos %}
-                    <li>{{ p }}</li>
-                {% endfor %}
-            </ul>
-        </div>
+    <div class="cards">
+        <div class="card"><h3>Locales visibles</h3><div class="num">{{ total_locales }}</div></div>
+        <div class="card"><h3>Casos visibles</h3><div class="num">{{ total_casos }}</div></div>
+        <div class="card"><h3>Casos activos</h3><div class="num">{{ casos_activos }}</div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+        <h3>Permisos activos para tu rol ({{ usuario.get_rol_display }})</h3>
+        <ul>
+            {% for p in permisos %}
+                <li>{{ p }}</li>
+            {% endfor %}
+        </ul>
     </div>
 
     <table>
@@ -77,7 +75,7 @@
             <tr>
                 <th>Caso</th>
                 <th>Local</th>
-                <th>Temp.</th>
+                <th>Temp. 1ra</th>
                 <th>Severidad</th>
                 <th>Estado</th>
                 <th>Fecha Límite</th>
@@ -90,17 +88,16 @@
                     <td><a class="caso-link" href="{% url 'detalle_caso' c.id_caso %}">#{{ c.id_caso }}</a></td>
                     <td>{{ c.inspeccion.local.nombre_local }}</td>
                     <td>{{ c.inspeccion.temperatura }} °C</td>
-                    <td class="sev-{{ c.matriz.severidad }}">{{ c.matriz.get_severidad_display }}</td>
+                    <td>{{ c.matriz.get_severidad_display }}</td>
                     <td>{{ c.get_estado_actual_display }}</td>
                     <td>{% if c.fecha_limite %}{{ c.fecha_limite|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
-                    <td><code>{% if c.inspeccion.evidencia_foto %}{{ c.inspeccion.evidencia_foto.hash_sha256|slice:":16" }}...{% else %}Sin foto{% endif %}</code></td>
+                    <td>{% if c.inspeccion.evidencia_foto %}<code>{{ c.inspeccion.evidencia_foto.hash_sha256|slice:":16" }}...</code>{% else %}—{% endif %}</td>
                 </tr>
             {% empty %}
-                <tr>
-                    <td colspan="7" style="text-align:center;color:#94a3b8;padding:24px;">Aún no hay inspecciones registradas. Haz clic en "+ Nueva Inspección" para probar el flujo.</td>
-                </tr>
+                <tr><td colspan="7">No hay casos registrados todavía.</td></tr>
             {% endfor %}
         </tbody>
     </table>
+</div>
 </body>
 </html>
