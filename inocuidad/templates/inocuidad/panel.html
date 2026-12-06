@@ -6,12 +6,20 @@
     <title>Sabor Urbano - Panel</title>
     <style>
         body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
-        .top { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 20px; border-radius: 8px; }
+        .top { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 20px; border-radius: 8px; flex-wrap: wrap; gap: 12px; }
         .badge { background: #0284c7; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; }
+        .btn-primary { background: #16a34a; color: #fff; padding: 9px 14px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; }
+        .btn-primary:hover { background: #15803d; }
+        a.logout { color: #fca5a5; text-decoration: none; font-weight: bold; margin-left: 16px; font-size: 14px; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 20px; }
         .box { background: #1e293b; padding: 18px; border-radius: 8px; }
-        a.logout { color: #fca5a5; text-decoration: none; font-weight: bold; margin-left: 16px; }
-        .msg { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-top: 14px; font-size: 14px; }
+        .msg { background: #14532d; color: #bbf7d0; padding: 12px 14px; border-radius: 6px; margin-top: 14px; font-size: 14px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 22px; background: #1e293b; border-radius: 8px; overflow: hidden; font-size: 13px; }
+        th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #334155; }
+        th { background: #020617; color: #94a3b8; text-transform: uppercase; font-size: 11px; }
+        .sev-CONFORME { color: #4ade80; font-weight: bold; }
+        .sev-FALLA_LEVE { color: #facc15; font-weight: bold; }
+        .sev-FALLA_CRITICA { color: #f87171; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -24,6 +32,9 @@
             {% endif %}
         </div>
         <div>
+            {% if puede_inspeccionar %}
+                <a class="btn-primary" href="{% url 'nueva_inspeccion' %}">+ Nueva Inspección</a>
+            {% endif %}
             <a class="logout" href="{% url 'logout' %}">Cerrar sesión</a>
         </div>
     </div>
@@ -40,17 +51,52 @@
             <div style="font-size:28px;font-weight:bold;margin-top:6px;">{{ total_locales }}</div>
         </div>
         <div class="box">
-            <div style="color:#94a3b8;font-size:13px;">Casos visibles</div>
+            <div style="color:#94a3b8;font-size:13px;">Total casos</div>
             <div style="font-size:28px;font-weight:bold;margin-top:6px;">{{ total_casos }}</div>
         </div>
         <div class="box">
+            <div style="color:#94a3b8;font-size:13px;">Casos abiertos</div>
+            <div style="font-size:28px;font-weight:bold;margin-top:6px;color:#facc15;">{{ casos_activos }}</div>
+        </div>
+        <div class="box">
             <div style="color:#94a3b8;font-size:13px;">Permisos de tu rol</div>
-            <ul style="margin:8px 0 0;padding-left:18px;font-size:14px;">
+            <ul style="margin:8px 0 0;padding-left:18px;font-size:13px;">
                 {% for p in permisos %}
                     <li>{{ p }}</li>
                 {% endfor %}
             </ul>
         </div>
     </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Caso</th>
+                <th>Local</th>
+                <th>Temp.</th>
+                <th>Severidad</th>
+                <th>Estado</th>
+                <th>Fecha Límite</th>
+                <th>Evidencia SHA-256</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in casos %}
+                <tr>
+                    <td>#{{ c.id_caso }}</td>
+                    <td>{{ c.inspeccion.local.nombre_local }}</td>
+                    <td>{{ c.inspeccion.temperatura }} °C</td>
+                    <td class="sev-{{ c.matriz.severidad }}">{{ c.matriz.get_severidad_display }}</td>
+                    <td>{{ c.get_estado_actual_display }}</td>
+                    <td>{% if c.fecha_limite %}{{ c.fecha_limite|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
+                    <td><code>{% if c.inspeccion.evidencia_foto %}{{ c.inspeccion.evidencia_foto.hash_sha256|slice:":16" }}...{% else %}Sin foto{% endif %}</code></td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="7" style="text-align:center;color:#94a3b8;padding:24px;">Aún no hay inspecciones registradas. Haz clic en "+ Nueva Inspección" para probar el flujo.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
 </body>
 </html>
