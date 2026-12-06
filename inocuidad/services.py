@@ -200,3 +200,72 @@ def registrar_inspeccion_completa(
 
     ruta_json = escribir_bitacora_json(inspeccion, caso, evidencia)
     return inspeccion, caso, evidencia, ruta_json
+
+TRANSICIONES_POR_ROL = {
+    'JEFE_LOCAL': {
+        'CON_DESVIACION': ['EN_CORRECCION', 'CORREGIDO_PENDIENTE_REVISION'],
+        'EN_CORRECCION': ['CORREGIDO_PENDIENTE_REVISION'],
+        'ESCALADO': ['EN_CORRECCION'],
+    },
+    'SUPERVISOR': {
+        'CON_DESVIACION': ['EN_CORRECCION', 'ESCALADO'],
+        'EN_CORRECCION': ['ESCALADO', 'CON_DESVIACION'],
+        'CORREGIDO_PENDIENTE_REVISION': ['CERRADO_EXITOSO', 'CON_DESVIACION'],
+        'ESCALADO': ['EN_CORRECCION', 'CERRADO_EXITOSO'],
+    },
+    'ADMIN': {
+        'CON_DESVIACION': ['EN_CORRECCION', 'CORREGIDO_PENDIENTE_REVISION', 'ESCALADO', 'CERRADO_EXITOSO'],
+        'EN_CORRECCION': ['CORREGIDO_PENDIENTE_REVISION', 'ESCALADO', 'CERRADO_EXITOSO', 'CON_DESVIACION'],
+        'CORREGIDO_PENDIENTE_REVISION': ['CERRADO_EXITOSO', 'CON_DESVIACION'],
+        'ESCALADO': ['EN_CORRECCION', 'CERRADO_EXITOSO', 'CON_DESVIACION'],
+        'CERRADO_OK': ['CON_DESVIACION'],
+        'CERRADO_EXITOSO': ['CON_DESVIACION'],
+    },
+}
+
+
+@transaction.atomic
+def cambiar_estado_caso(
+    caso: Caso,
+    usuario: Usuario,
+    nuevo_estado: str,
+    justificacion: str,
+) -> Caso:
+    texto_justificacion = (justificacion or '').strip()
+    if len(texto_justificacion) < 5:
+        raise ErrorValidacionInspeccion(
+            'Debes ingresar una justificación o acción correctiva de al menos 5 caracteres para auditoría.'
+        )
+
+    if usuario.rol == 'JEFE_LOCAL':
+        if not usuario.local_asignado or caso.inspeccion.local_id != usuario.local_asignado.id_local:
+            raise ErrorValidacionInspeccion('No puedes modificar casos de otro local.')
+
+    permitidos_rol = TRANSICIONES_POR_ROL.get(usuario.rol, {})
+    estados_destino = permitidos_rol.get(caso.estado_actual, [])
+    if nuevo_estado not in estados_destino:
+        raise ErrorValidacionInspeccion(
+            f'El rol {usuario.rol} no puede pasar un caso de "{caso.estado_actual}" a "{nuevo_estado}".'
+        )
+
+    estado_anterior = caso.estado_actual
+    caso.estado_actual = nuevo_estado
+    caso.save(update_fields=['estado_actual'])
+
+    HistorialEstado.objects.create(
+        caso=caso,
+        usuario=usuario,
+        estado_anterior=estado_anterior,
+        estado_nuevo=nuevo_estado,
+    )
+
+    LogAuditoria.objects.create(
+        usuario=usuario,
+        accion=f'CAMBIO_ESTADO_CASO_{caso.id_caso}',
+        justificacion=(
+            f'Caso #{caso.id_caso} ({estado_anterior} -> {nuevo_estado}) '
+            f'por {usuario.nombre} [{usuario.rol}]: {texto_justificacion}'
+        ),
+    )
+
+    return caso

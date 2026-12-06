@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sabor Urbano - Bitácoras y Auditoría</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
+        .wrap { max-width: 920px; margin: 0 auto; }
+        .card { background: #1e293b; padding: 20px; border-radius: 10px; margin-bottom: 18px; }
+        h2, h3 { margin-top: 0; color: #38bdf8; }
+        a.btn { display: inline-block; padding: 9px 14px; border-radius: 6px; background: #334155; color: #f8fafc; text-decoration: none; font-size: 13px; margin-bottom: 14px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
+        th { background: #020617; color: #94a3b8; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <a class="btn" href="{% url 'panel' %}">← Volver al Panel</a>
+
+    <div class="card">
+        <h2>Bitácora JSON y Auditoría del Sistema</h2>
+        <p style="font-size:13px;color:#94a3b8;margin-top:0;">Consultado por: <strong>{{ usuario.nombre }}</strong> ({{ usuario.rol }})</p>
+
+        <h3>Archivos de Bitácora JSON</h3>
+        <table>
+            <thead>
+                <tr><th>Archivo</th><th>Tamaño</th></tr>
+            </thead>
+            <tbody>
+                {% for a in archivos_json %}
+                    <tr><td><code>{{ a.nombre }}</code></td><td>{{ a.tamano_kb }} KB</td></tr>
+                {% empty %}
+                    <tr><td colspan="2">Aún no hay archivos JSON generados.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h3>Registro de Auditoría (LOG_AUDITORIA)</h3>
+        <table>
+            <thead>
+                <tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Detalle / Justificación</th></tr>
+            </thead>
+            <tbody>
+                {% for l in logs %}
+                    <tr>
+                        <td>{{ l.fecha_hora|date:"d/m/Y H:i:s" }}</td>
+                        <td>{{ l.usuario.nombre }} ({{ l.usuario.rol }})</td>
+                        <td><code>{{ l.accion }}</code></td>
+                        <td>{{ l.justificacion }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="4">Sin registros de auditoría.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>

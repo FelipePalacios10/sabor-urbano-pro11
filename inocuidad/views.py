@@ -1,6 +1,8 @@
-from django.shortcuts import render, redirect
+from pathlib import Path
+from django.conf import settings
+from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
-from inocuidad.models import Local, Caso, MatrizRiesgo
+from inocuidad.models import Local, Caso, MatrizRiesgo, HistorialEstado, LogAuditoria
 from inocuidad.auth_utils import (
     SESSION_USER_ID_KEY,
     autenticar_usuario,
@@ -9,7 +11,9 @@ from inocuidad.auth_utils import (
 )
 from inocuidad.services import (
     ErrorValidacionInspeccion,
+    TRANSICIONES_POR_ROL,
     registrar_inspeccion_completa,
+    cambiar_estado_caso,
 )
 
 
@@ -20,7 +24,7 @@ def vista_login(request):
     if request.method == 'POST':
         email = request.POST.get('email', '')
         password = request.POST.get('password', '')
-        usuario = autenticar_usuario(email, password)
+        usuario, error_msg = autenticar_usuario(email, password)
 
         if usuario:
             request.session[SESSION_USER_ID_KEY] = usuario.id_usuario
@@ -28,7 +32,7 @@ def vista_login(request):
             messages.success(request, f'Bienvenido, {usuario.nombre} ({usuario.get_rol_display()}).')
             return redirect('panel')
 
-        messages.error(request, 'Credenciales inválidas o usuario inactivo.')
+        messages.error(request, error_msg or 'Credenciales inválidas o usuario inactivo.')
 
     return render(request, 'inocuidad/login.html')
 
@@ -44,18 +48,22 @@ def vista_logout(request):
 def vista_panel(request):
     usuario = request.usuario_actual
 
-    if usuario.rol == 'JEFE_LOCAL' and usuario.local_asignado:
-        locales = Local.objects.filter(pk=usuario.local_asignado.pk)
-        casos = (
-            Caso.objects.select_related(
-                'inspeccion__local',
-                'inspeccion__usuario',
-                'inspeccion__evidencia_foto',
-                'matriz',
+    if usuario.rol == 'JEFE_LOCAL':
+        if usuario.local_asignado:
+            locales = Local.objects.filter(pk=usuario.local_asignado.pk)
+            casos = (
+                Caso.objects.select_related(
+                    'inspeccion__local',
+                    'inspeccion__usuario',
+                    'inspeccion__evidencia_foto',
+                    'matriz',
+                )
+                .filter(inspeccion__local=usuario.local_asignado)
+                .order_by('-id_caso')
             )
-            .filter(inspeccion__local=usuario.local_asignado)
-            .order_by('-id_caso')
-        )
+        else:
+            locales = Local.objects.none()
+            casos = Caso.objects.none()
     else:
         locales = Local.objects.all()
         casos = (
@@ -70,11 +78,11 @@ def vista_panel(request):
         )
 
     permisos_por_rol = {
-        'INSPECTOR': ['Registrar inspecciones', 'Subir evidencia fotográfica', 'Ver casos de locales'],
-        'SECRETARIA': ['Gestionar documentación y bitácoras', 'Consultar casos y locales'],
-        'JEFE_LOCAL': ['Ver inspecciones y casos de su local asignado', 'Gestionar correcciones de su local'],
-        'SUPERVISOR': ['Revisar desviaciones y escalamientos', 'Supervisar todos los locales'],
-        'ADMIN': ['Acceso total del sistema', 'Gestionar usuarios, locales y matriz de riesgo'],
+        'INSPECTOR': ['Registrar inspecciones', 'Subir evidencia fotográfica', 'Consultar casos'],
+        'SECRETARIA': ['Consultar bitácoras JSON y auditoría', 'Revisar trazabilidad de casos'],
+        'JEFE_LOCAL': ['Gestionar correcciones de su local asignado', 'Ver casos de su local'],
+        'SUPERVISOR': ['Aprobar cierres, rechazar o escalar casos', 'Supervisar todos los locales'],
+        'ADMIN': ['Acceso total del sistema', 'Gestionar casos, auditoría y parámetros'],
     }
 
     contexto = {
@@ -82,8 +90,9 @@ def vista_panel(request):
         'total_locales': locales.count(),
         'total_casos': casos.count(),
         'casos_activos': casos.exclude(estado_actual__in=['CERRADO_OK', 'CERRADO_EXITOSO']).count(),
-        'casos': casos[:20],
+        'casos': casos[:25],
         'puede_inspeccionar': usuario.rol in ['INSPECTOR', 'SUPERVISOR', 'ADMIN'],
+        'puede_ver_auditoria': usuario.rol in ['SECRETARIA', 'SUPERVISOR', 'ADMIN'],
         'permisos': permisos_por_rol.get(usuario.rol, []),
     }
     return render(request, 'inocuidad/panel.html', contexto)
@@ -139,3 +148,81 @@ def vista_nueva_inspeccion(request):
         'reglas': reglas,
     }
     return render(request, 'inocuidad/nueva_inspeccion.html', contexto)
+
+
+@login_requerido_rbac()
+def vista_detalle_caso(request, caso_id: int):
+    usuario = request.usuario_actual
+    caso = get_object_or_404(
+        Caso.objects.select_related(
+            'inspeccion__local',
+            'inspeccion__usuario',
+            'inspeccion__evidencia_foto',
+            'matriz',
+        ),
+        pk=caso_id,
+    )
+
+    if usuario.rol == 'JEFE_LOCAL':
+        if not usuario.local_asignado or caso.inspeccion.local_id != usuario.local_asignado.id_local:
+            messages.error(request, 'Acceso denegado: este caso pertenece a otro local.')
+            return redirect('panel')
+
+    if request.method == 'POST':
+        nuevo_estado = request.POST.get('nuevo_estado', '').strip()
+        justificacion = request.POST.get('justificacion', '').strip()
+        try:
+            cambiar_estado_caso(caso, usuario, nuevo_estado, justificacion)
+            messages.success(request, f'Caso #{caso.id_caso} actualizado a {caso.get_estado_actual_display()}.')
+            return redirect('detalle_caso', caso_id=caso.id_caso)
+        except ErrorValidacionInspeccion as err:
+            messages.error(request, str(err))
+
+    LogAuditoria.objects.create(
+        usuario=usuario,
+        accion=f'CONSULTA_CASO_{caso.id_caso}',
+        justificacion=f'Consulta de detalle e historial del Caso #{caso.id_caso} por {usuario.nombre} [{usuario.rol}].',
+    )
+
+    transiciones_disponibles = TRANSICIONES_POR_ROL.get(usuario.rol, {}).get(caso.estado_actual, [])
+    historial = HistorialEstado.objects.select_related('usuario').filter(caso=caso).order_by('-fecha_cambio')
+
+    contexto = {
+        'usuario': usuario,
+        'caso': caso,
+        'historial': historial,
+        'transiciones_disponibles': transiciones_disponibles,
+        'puede_gestionar_caso': usuario.rol in ['JEFE_LOCAL', 'SUPERVISOR', 'ADMIN'] and bool(transiciones_disponibles),
+    }
+    return render(request, 'inocuidad/detalle_caso.html', contexto)
+
+
+@login_requerido_rbac(roles_permitidos=['SECRETARIA', 'SUPERVISOR', 'ADMIN'])
+def vista_auditoria_bitacoras(request):
+    usuario = request.usuario_actual
+    logs = LogAuditoria.objects.select_related('usuario').order_by('-fecha_hora')[:50]
+
+    bitacora_dir = Path(settings.BASE_DIR) / 'bitacora_json'
+    archivos_json = []
+    if bitacora_dir.exists():
+        for ruta in sorted(bitacora_dir.glob('*.json'), reverse=True)[:30]:
+            archivos_json.append({
+                'nombre': ruta.name,
+                'tamano_kb': round(ruta.stat().st_size / 1024, 2),
+            })
+
+    LogAuditoria.objects.create(
+        usuario=usuario,
+        accion='CONSULTA_AUDITORIA_BITACORAS',
+        justificacion=f'Lectura de bitácora JSON y log de auditoría por {usuario.nombre} [{usuario.rol}].',
+    )
+
+    return render(
+        request,
+        'inocuidad/auditoria_bitacoras.html',
+        {
+            'usuario': usuario,
+            'logs': logs,
+            'archivos_json': archivos_json,
+        },
+    )

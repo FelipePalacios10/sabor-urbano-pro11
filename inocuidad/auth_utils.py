@@ -2,10 +2,13 @@ from functools import wraps
 import bcrypt
 from django.shortcuts import redirect
 from django.contrib import messages
-from inocuidad.models import Usuario
+from django.utils import timezone
+from inocuidad.models import Usuario, LogAuditoria
 
 
 SESSION_USER_ID_KEY = 'sabor_urbano_user_id'
+MAX_INTENTOS_FALLIDOS = 5
+MINUTOS_BLOQUEO = 15
 
 
 def verificar_password_bcrypt(password_plano: str, password_hash: str) -> bool:
@@ -20,17 +23,44 @@ def verificar_password_bcrypt(password_plano: str, password_hash: str) -> bool:
         return False
 
 
-def autenticar_usuario(email: str, password_plano: str) -> Usuario | None:
+def autenticar_usuario(email: str, password_plano: str) -> tuple[Usuario | None, str | None]:
     correo_limpio = (email or '').strip().lower()
     usuario = Usuario.objects.select_related('local_asignado').filter(
         email__iexact=correo_limpio,
         activo=True,
     ).first()
+
     if not usuario:
-        return None
+        return None, 'Credenciales inválidas o usuario inactivo.'
+
+    ahora = timezone.now()
+    bloqueo_hasta = getattr(usuario, 'bloqueado_hasta', None)
+    if bloqueo_hasta and bloqueo_hasta > ahora:
+        restante = int((bloqueo_hasta - ahora).total_seconds() // 60) + 1
+        return None, f'Cuenta bloqueada temporalmente por intentos fallidos. Intenta en {restante} min.'
+
     if verificar_password_bcrypt(password_plano, usuario.password_hash):
-        return usuario
-    return None
+        if hasattr(usuario, 'intentos_fallidos') and usuario.intentos_fallidos:
+            usuario.intentos_fallidos = 0
+            usuario.bloqueado_hasta = None
+            usuario.save(update_fields=['intentos_fallidos', 'bloqueado_hasta'])
+        return usuario, None
+
+    if hasattr(usuario, 'intentos_fallidos'):
+        usuario.intentos_fallidos = (usuario.intentos_fallidos or 0) + 1
+        if usuario.intentos_fallidos >= MAX_INTENTOS_FALLIDOS:
+            usuario.bloqueado_hasta = ahora + timezone.timedelta(minutes=MINUTOS_BLOQUEO)
+            usuario.intentos_fallidos = 0
+            usuario.save(update_fields=['intentos_fallidos', 'bloqueado_hasta'])
+            LogAuditoria.objects.create(
+                usuario=usuario,
+                accion='BLOQUEO_LOGIN',
+                justificacion=f'Bloqueo por {MAX_INTENTOS_FALLIDOS} intentos fallidos de sesión ({usuario.email}).',
+            )
+            return None, f'Has superado el límite de intentos. Cuenta bloqueada por {MINUTOS_BLOQUEO} minutos.'
+        usuario.save(update_fields=['intentos_fallidos'])
+
+    return None, 'Credenciales inválidas o usuario inactivo.'
 
 
 def obtener_usuario_actual(request) -> Usuario | None:

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sabor Urbano - Caso #{{ caso.id_caso }}</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
+        .wrap { max-width: 820px; margin: 0 auto; }
+        .card { background: #1e293b; padding: 20px; border-radius: 10px; margin-bottom: 18px; }
+        h2, h3 { margin-top: 0; color: #38bdf8; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; font-size: 14px; }
+        label { display: block; margin-top: 12px; font-size: 13px; color: #cbd5e1; }
+        select, textarea { width: 100%; padding: 10px; margin-top: 6px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; box-sizing: border-box; }
+        button { margin-top: 14px; padding: 10px 16px; border: none; border-radius: 6px; background: #0284c7; color: #fff; font-weight: bold; cursor: pointer; }
+        a.btn { display: inline-block; padding: 9px 14px; border-radius: 6px; background: #334155; color: #f8fafc; text-decoration: none; font-size: 13px; margin-bottom: 14px; }
+        .msg-ok { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
+        .msg-err { background: #7f1d1d; color: #fecaca; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
+        th { background: #020617; color: #94a3b8; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <a class="btn" href="{% url 'panel' %}">← Volver al Panel</a>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="{% if message.tags == 'error' %}msg-err{% else %}msg-ok{% endif %}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="card">
+        <h2>Caso #{{ caso.id_caso }} — {{ caso.inspeccion.local.nombre_local }}</h2>
+        <div class="grid">
+            <div><strong>Estado actual:</strong> {{ caso.get_estado_actual_display }}</div>
+            <div><strong>Severidad:</strong> {{ caso.matriz.get_severidad_display }}</div>
+            <div><strong>Temperatura:</strong> {{ caso.inspeccion.temperatura }} °C</div>
+            <div><strong>Área:</strong> {{ caso.inspeccion.area_protocolo }}</div>
+            <div><strong>Inspector:</strong> {{ caso.inspeccion.usuario.nombre }}</div>
+            <div><strong>Fecha límite:</strong> {% if caso.fecha_limite %}{{ caso.fecha_limite|date:"d/m/Y H:i" }}{% else %}—{% endif %}</div>
+        </div>
+        <p style="margin-top:14px;font-size:13px;color:#cbd5e1;"><strong>Observaciones:</strong> {{ caso.inspeccion.observaciones|default:"Sin observaciones" }}</p>
+        {% if caso.inspeccion.evidencia_foto %}
+            <p style="font-size:12px;color:#94a3b8;margin-bottom:0;">
+                <strong>Evidencia:</strong> {{ caso.inspeccion.evidencia_foto.ruta_archivo }} |
+                <strong>SHA-256:</strong> <code>{{ caso.inspeccion.evidencia_foto.hash_sha256 }}</code>
+            </p>
+        {% endif %}
+    </div>
+
+    {% if puede_gestionar_caso %}
+        <div class="card">
+            <h3>Acción del Rol ({{ usuario.get_rol_display }})</h3>
+            <form method="post">
+                {% csrf_token %}
+                <label for="nuevo_estado">Nuevo estado del caso</label>
+                <select id="nuevo_estado" name="nuevo_estado" required>
+                    {% for est in transiciones_disponibles %}
+                        <option value="{{ est }}">{{ est }}</option>
+                    {% endfor %}
+                </select>
+
+                <label for="justificacion">Acción correctiva / justificación (obligatoria para auditoría)</label>
+                <textarea id="justificacion" name="justificacion" rows="3" placeholder="Describe la medida aplicada o el motivo de la resolución..." required></textarea>
+
+                <button type="submit">Registrar Cambio de Estado</button>
+            </form>
+        </div>
+    {% endif %}
+
+    <div class="card">
+        <h3>Historial de Estados (Trazabilidad)</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Anterior</th>
+                    <th>Nuevo</th>
+                    <th>Usuario</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for h in historial %}
+                    <tr>
+                        <td>{{ h.fecha_cambio|date:"d/m/Y H:i:s" }}</td>
+                        <td>{{ h.estado_anterior }}</td>
+                        <td><strong>{{ h.estado_nuevo }}</strong></td>
+                        <td>{{ h.usuario.nombre }} ({{ h.usuario.rol }})</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="4">Sin movimientos registrados.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>

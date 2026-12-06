@@ -9,4 +9,6 @@ urlpatterns = [
     path('logout/', views.vista_logout, name='logout'),
     path('panel/', views.vista_panel, name='panel'),
     path('inspecciones/nueva/', views.vista_nueva_inspeccion, name='nueva_inspeccion'),
+    path('casos/<int:caso_id>/', views.vista_detalle_caso, name='detalle_caso'),
+    path('auditoria/', views.vista_auditoria_bitacoras, name='auditoria_bitacoras'),
 ]
