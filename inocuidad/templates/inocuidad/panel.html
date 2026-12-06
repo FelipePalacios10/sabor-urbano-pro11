@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sabor Urbano - Panel</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
+        .top { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 20px; border-radius: 8px; }
+        .badge { background: #0284c7; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 20px; }
+        .box { background: #1e293b; padding: 18px; border-radius: 8px; }
+        a.logout { color: #fca5a5; text-decoration: none; font-weight: bold; margin-left: 16px; }
+        .msg { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-top: 14px; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="top">
+        <div>
+            <strong>Sabor Urbano</strong> — {{ usuario.nombre }}
+            <span class="badge">{{ usuario.rol }}</span>
+            {% if usuario.local_asignado %}
+                <span style="font-size:13px;color:#cbd5e1;margin-left:8px;">({{ usuario.local_asignado.nombre_local }})</span>
+            {% endif %}
+        </div>
+        <div>
+            <a class="logout" href="{% url 'logout' %}">Cerrar sesión</a>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="msg">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="grid">
+        <div class="box">
+            <div style="color:#94a3b8;font-size:13px;">Locales visibles</div>
+            <div style="font-size:28px;font-weight:bold;margin-top:6px;">{{ total_locales }}</div>
+        </div>
+        <div class="box">
+            <div style="color:#94a3b8;font-size:13px;">Casos visibles</div>
+            <div style="font-size:28px;font-weight:bold;margin-top:6px;">{{ total_casos }}</div>
+        </div>
+        <div class="box">
+            <div style="color:#94a3b8;font-size:13px;">Permisos de tu rol</div>
+            <ul style="margin:8px 0 0;padding-left:18px;font-size:14px;">
+                {% for p in permisos %}
+                    <li>{{ p }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</body>
+</html>
