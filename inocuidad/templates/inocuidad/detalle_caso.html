@@ -35,16 +35,16 @@
         <h2>Caso #{{ caso.id_caso }} — {{ caso.inspeccion.local.nombre_local }}</h2>
         <div class="grid">
             <div><strong>Estado actual:</strong> {{ caso.get_estado_actual_display }}</div>
-            <div><strong>Severidad:</strong> {{ caso.matriz.get_severidad_display }}</div>
-            <div><strong>Temperatura inicial:</strong> {{ caso.inspeccion.temperatura }} °C</div>
+            <div><strong>Severidad actual:</strong> {{ caso.matriz.get_severidad_display }}</div>
+            <div><strong>Temp. 1ra visita:</strong> {{ caso.inspeccion.temperatura }} °C</div>
             <div><strong>Área:</strong> {{ caso.inspeccion.area_protocolo }}</div>
             <div><strong>Inspector 1ra visita:</strong> {{ caso.inspeccion.usuario.nombre }}</div>
             <div><strong>Fecha límite:</strong> {% if caso.fecha_limite %}{{ caso.fecha_limite|date:"d/m/Y H:i" }}{% else %}—{% endif %}</div>
         </div>
-        <p style="margin-top:14px;font-size:13px;color:#cbd5e1;"><strong>Observaciones:</strong> {{ caso.inspeccion.observaciones|default:"Sin observaciones" }}</p>
+        <p style="margin-top:14px;font-size:13px;color:#cbd5e1;"><strong>Observaciones 1ra visita:</strong> {{ caso.inspeccion.observaciones|default:"Sin observaciones" }}</p>
         {% if caso.inspeccion.evidencia_foto %}
             <p style="font-size:12px;color:#94a3b8;margin-bottom:0;">
-                <strong>Evidencia:</strong> {{ caso.inspeccion.evidencia_foto.ruta_archivo }} |
+                <strong>Evidencia 1ra visita:</strong> {{ caso.inspeccion.evidencia_foto.ruta_archivo }} |
                 <strong>SHA-256:</strong> <code>{{ caso.inspeccion.evidencia_foto.hash_sha256 }}</code>
             </p>
         {% endif %}
@@ -75,7 +75,7 @@
         <div class="card">
             <h3>2da Visita / Reinspección ({{ usuario.get_rol_display }})</h3>
             <p style="font-size:13px;color:#94a3b8;margin-top:0;">
-                Si la 2da temperatura queda <strong>Conforme</strong>, el caso pasa a <strong>CERRADO_EXITOSO</strong>. Si sigue fuera de rango, pasa a <strong>ESCALADO_SEREMI</strong>.
+                Si la 2da temperatura queda <strong>Conforme</strong>, el caso actualiza su severidad a <strong>Conforme</strong> y pasa a <strong>CERRADO_EXITOSO</strong>. Si sigue fuera de rango, pasa a <strong>ESCALADO_SEREMI</strong>.
             </p>
             <form method="post" enctype="multipart/form-data">
                 {% csrf_token %}

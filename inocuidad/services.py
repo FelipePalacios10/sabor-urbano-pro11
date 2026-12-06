@@ -289,6 +289,7 @@ def registrar_reinspeccion_caso(
         detalle_foto = f' | Foto 2da visita: {ruta_foto} (SHA-256: {hash_foto[:16]}...)'
 
     regla_segunda = evaluar_matriz_riesgo(caso.inspeccion.area_protocolo, temperatura_segunda)
+    severidad_anterior = caso.matriz.severidad
     estado_anterior = caso.estado_actual
 
     HistorialEstado.objects.create(
@@ -303,8 +304,9 @@ def registrar_reinspeccion_caso(
     else:
         estado_final = 'ESCALADO_SEREMI'
 
+    caso.matriz = regla_segunda
     caso.estado_actual = estado_final
-    caso.save(update_fields=['estado_actual'])
+    caso.save(update_fields=['matriz', 'estado_actual'])
 
     HistorialEstado.objects.create(
         caso=caso,
@@ -317,8 +319,9 @@ def registrar_reinspeccion_caso(
         usuario=usuario,
         accion=f'REINSPECCION_CASO_{caso.id_caso}',
         justificacion=(
-            f'2da visita Caso #{caso.id_caso}: {temperatura_segunda}°C -> {regla_segunda.severidad} '
-            f'({estado_anterior} -> REINSPECCION -> {estado_final}). '
+            f'2da visita Caso #{caso.id_caso}: {temperatura_segunda}°C '
+            f'({severidad_anterior} -> {regla_segunda.severidad} | '
+            f'{estado_anterior} -> REINSPECCION -> {estado_final}). '
             f'Obs: {texto_obs}{detalle_foto}'
         ),
     )
