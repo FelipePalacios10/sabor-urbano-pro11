@@ -6,7 +6,7 @@
     <title>Sabor Urbano - Panel de Inocuidad</title>
     <style>
         body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
-        .wrap { max-width: 1120px; margin: 0 auto; }
+        .wrap { max-width: 1140px; margin: 0 auto; }
         .topbar { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 20px; border-radius: 10px; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
         .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
         .card { background: #1e293b; padding: 18px; border-radius: 10px; }
@@ -23,6 +23,19 @@
         th { background: #020617; color: #94a3b8; font-size: 12px; text-transform: uppercase; }
         a.caso-link { color: #38bdf8; font-weight: bold; text-decoration: none; }
         ul { margin: 6px 0 0 0; padding-left: 18px; color: #cbd5e1; font-size: 14px; }
+
+        /* Colores de Severidad */
+        .sev-conforme { color: #22c55e; font-weight: bold; }
+        .sev-leve { color: #facc15; font-weight: bold; }
+        .sev-critica { color: #ef4444; font-weight: bold; }
+
+        /* Badges de Estado */
+        .badge { display: inline-block; padding: 4px 9px; border-radius: 999px; font-size: 12px; font-weight: bold; }
+        .est-ok { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+        .est-desv { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+        .est-corr { background: rgba(250, 204, 21, 0.16); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.35); }
+        .est-reinsp { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); }
+        .est-seremi { background: rgba(244, 63, 94, 0.22); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.45); }
     </style>
 </head>
 <body>
@@ -85,11 +98,31 @@
         <tbody>
             {% for c in casos %}
                 <tr>
-                    <td><a class="caso-link" href="{% url 'detalle_caso' c.id_caso %}">#{{ c.id_caso }}</a></td>
+                    <td><a class="caso-link" href="{% url 'detalle_caso' c.token_url %}">#{{ c.id_caso }}</a></td>
                     <td>{{ c.inspeccion.local.nombre_local }}</td>
                     <td>{{ c.inspeccion.temperatura }} °C</td>
-                    <td>{{ c.matriz.get_severidad_display }}</td>
-                    <td>{{ c.get_estado_actual_display }}</td>
+                    <td>
+                        {% if c.matriz.severidad == 'CONFORME' %}
+                            <span class="sev-conforme">{{ c.matriz.get_severidad_display }}</span>
+                        {% elif c.matriz.severidad == 'FALLA_LEVE' %}
+                            <span class="sev-leve">{{ c.matriz.get_severidad_display }}</span>
+                        {% else %}
+                            <span class="sev-critica">{{ c.matriz.get_severidad_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if c.estado_actual == 'CERRADO_OK' or c.estado_actual == 'CERRADO_EXITOSO' %}
+                            <span class="badge est-ok">{{ c.get_estado_actual_display }}</span>
+                        {% elif c.estado_actual == 'EN_CORRECCION' %}
+                            <span class="badge est-corr">{{ c.get_estado_actual_display }}</span>
+                        {% elif c.estado_actual == 'REINSPECCION' %}
+                            <span class="badge est-reinsp">{{ c.get_estado_actual_display }}</span>
+                        {% elif c.estado_actual == 'ESCALADO_SEREMI' %}
+                            <span class="badge est-seremi">{{ c.get_estado_actual_display }}</span>
+                        {% else %}
+                            <span class="badge est-desv">{{ c.get_estado_actual_display }}</span>
+                        {% endif %}
+                    </td>
                     <td>{% if c.fecha_limite %}{{ c.fecha_limite|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
                     <td>{% if c.inspeccion.evidencia_foto %}<code>{{ c.inspeccion.evidencia_foto.hash_sha256|slice:":16" }}...</code>{% else %}—{% endif %}</td>
                 </tr>

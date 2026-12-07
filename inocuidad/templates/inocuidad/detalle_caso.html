@@ -3,27 +3,46 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sabor Urbano - Caso #{{ caso.id_caso }}</title>
+    <title>Caso #{{ caso.id_caso }} - Sabor Urbano</title>
     <style>
         body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
-        .wrap { max-width: 820px; margin: 0 auto; }
+        .wrap { max-width: 920px; margin: 0 auto; }
         .card { background: #1e293b; padding: 20px; border-radius: 10px; margin-bottom: 18px; }
-        h2, h3 { margin-top: 0; color: #38bdf8; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; font-size: 14px; }
+        h2, h3 { margin-top: 0; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+        .item { background: #0f172a; padding: 12px; border-radius: 8px; }
+        .item span { display: block; font-size: 12px; color: #94a3b8; }
+        .item strong { font-size: 15px; }
         label { display: block; margin-top: 12px; font-size: 13px; color: #cbd5e1; }
-        select, input, textarea { width: 100%; padding: 10px; margin-top: 6px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; box-sizing: border-box; }
-        button { margin-top: 14px; padding: 10px 16px; border: none; border-radius: 6px; background: #0284c7; color: #fff; font-weight: bold; cursor: pointer; }
-        a.btn { display: inline-block; padding: 9px 14px; border-radius: 6px; background: #334155; color: #f8fafc; text-decoration: none; font-size: 13px; margin-bottom: 14px; }
+        input, select, textarea { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #fff; }
+        button, .btn { display: inline-block; margin-top: 14px; padding: 10px 16px; border-radius: 6px; border: none; font-weight: bold; cursor: pointer; text-decoration: none; font-size: 13px; }
+        .btn-primary { background: #16a34a; color: #fff; }
+        .btn-warn { background: #d97706; color: #fff; }
+        .btn-back { background: #334155; color: #fff; margin-top: 0; }
         .msg-ok { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
         .msg-err { background: #7f1d1d; color: #fecaca; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
         table { width: 100%; border-collapse: collapse; font-size: 13px; }
         th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
-        th { background: #020617; color: #94a3b8; }
+        th { color: #94a3b8; }
+
+        /* Colores de Severidad y Estados */
+        .sev-conforme { color: #22c55e; }
+        .sev-leve { color: #facc15; }
+        .sev-critica { color: #ef4444; }
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; margin-top: 4px; }
+        .est-ok { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+        .est-desv { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+        .est-corr { background: rgba(250, 204, 21, 0.16); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.35); }
+        .est-reinsp { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); }
+        .est-seremi { background: rgba(244, 63, 94, 0.22); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.45); }
     </style>
 </head>
 <body>
 <div class="wrap">
-    <a class="btn" href="{% url 'panel' %}">← Volver al Panel</a>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+        <h2>Detalle Caso #{{ caso.id_caso }}</h2>
+        <a class="btn btn-back" href="{% url 'panel' token_sesion %}">← Volver al panel</a>
+    </div>
 
     {% if messages %}
         {% for message in messages %}
@@ -32,90 +51,167 @@
     {% endif %}
 
     <div class="card">
-        <h2>Caso #{{ caso.id_caso }} — {{ caso.inspeccion.local.nombre_local }}</h2>
         <div class="grid">
-            <div><strong>Estado actual:</strong> {{ caso.get_estado_actual_display }}</div>
-            <div><strong>Severidad actual:</strong> {{ caso.matriz.get_severidad_display }}</div>
-            <div><strong>Temp. 1ra visita:</strong> {{ caso.inspeccion.temperatura }} °C</div>
-            <div><strong>Área:</strong> {{ caso.inspeccion.area_protocolo }}</div>
-            <div><strong>Inspector 1ra visita:</strong> {{ caso.inspeccion.usuario.nombre }}</div>
-            <div><strong>Fecha límite:</strong> {% if caso.fecha_limite %}{{ caso.fecha_limite|date:"d/m/Y H:i" }}{% else %}—{% endif %}</div>
+            <div class="item"><span>Local</span><strong>{{ caso.inspeccion.local.nombre_local }}</strong></div>
+            <div class="item"><span>Área / Protocolo</span><strong>{{ caso.inspeccion.area_protocolo }}</strong></div>
+            <div class="item"><span>Temperatura 1ra Visita</span><strong>{{ caso.inspeccion.temperatura }} °C</strong></div>
+            <div class="item">
+                <span>Severidad</span>
+                {% if caso.matriz.severidad == 'CONFORME' %}
+                    <strong class="sev-conforme">{{ caso.matriz.get_severidad_display }}</strong>
+                {% elif caso.matriz.severidad == 'FALLA_LEVE' %}
+                    <strong class="sev-leve">{{ caso.matriz.get_severidad_display }}</strong>
+                {% else %}
+                    <strong class="sev-critica">{{ caso.matriz.get_severidad_display }}</strong>
+                {% endif %}
+            </div>
+            <div class="item">
+                <span>Estado Actual</span>
+                {% if caso.estado_actual == 'CERRADO_OK' or caso.estado_actual == 'CERRADO_EXITOSO' %}
+                    <div class="badge est-ok">{{ caso.get_estado_actual_display }}</div>
+                {% elif caso.estado_actual == 'EN_CORRECCION' %}
+                    <div class="badge est-corr">{{ caso.get_estado_actual_display }}</div>
+                {% elif caso.estado_actual == 'REINSPECCION' %}
+                    <div class="badge est-reinsp">{{ caso.get_estado_actual_display }}</div>
+                {% elif caso.estado_actual == 'ESCALADO_SEREMI' %}
+                    <div class="badge est-seremi">{{ caso.get_estado_actual_display }}</div>
+                {% else %}
+                    <div class="badge est-desv">{{ caso.get_estado_actual_display }}</div>
+                {% endif %}
+            </div>
+            <div class="item"><span>Plazo Límite</span><strong>{% if caso.fecha_limite %}{{ caso.fecha_limite|date:"d/m/Y H:i" }}{% else %}Sin plazo{% endif %}</strong></div>
         </div>
-        <p style="margin-top:14px;font-size:13px;color:#cbd5e1;"><strong>Observaciones 1ra visita:</strong> {{ caso.inspeccion.observaciones|default:"Sin observaciones" }}</p>
+
+        {% if caso.inspeccion.observaciones %}
+            <p style="margin-top:14px; color:#cbd5e1;"><strong>Observaciones:</strong> {{ caso.inspeccion.observaciones }}</p>
+        {% endif %}
+
         {% if caso.inspeccion.evidencia_foto %}
-            <p style="font-size:12px;color:#94a3b8;margin-bottom:0;">
-                <strong>Evidencia 1ra visita:</strong> {{ caso.inspeccion.evidencia_foto.ruta_archivo }} |
-                <strong>SHA-256:</strong> <code>{{ caso.inspeccion.evidencia_foto.hash_sha256 }}</code>
-            </p>
+            <div style="margin-top:16px; padding-top:14px; border-top:1px solid #334155;">
+                <p style="font-size:12px; color:#94a3b8; margin:0 0 8px 0;">
+                    <strong>Evidencia fotográfica:</strong> {{ caso.inspeccion.evidencia_foto.ruta_archivo }}<br>
+                    <strong>Sello SHA-256:</strong> <code>{{ caso.inspeccion.evidencia_foto.hash_sha256 }}</code>
+                </p>
+
+                {% if puede_ver_evidencia %}
+                    <p style="font-size:12px; color:#cbd5e1; margin:0 0 10px 0;">
+                        <strong>Contraste visual de medición:</strong> La temperatura declarada es <strong>{{ caso.inspeccion.temperatura }} °C</strong>. Revisa la fotografía para validar visualmente la lectura del termómetro y contrastar su sello SHA-256.
+                    </p>
+                    <div style="margin-bottom:10px;">
+                        <a href="{% url 'ver_evidencia' caso.token_url %}" target="_blank" rel="noopener"
+                           style="display:inline-block; background:#0284c7; color:#fff; text-decoration:none; padding:8px 14px; border-radius:6px; font-size:13px; font-weight:bold;">
+                            Abrir fotografía en tamaño completo (Auditado)
+                        </a>
+                    </div>
+                    <a href="{% url 'ver_evidencia' caso.token_url %}" target="_blank" rel="noopener">
+                        <img src="{% url 'ver_evidencia' caso.token_url %}"
+                             alt="Evidencia Caso #{{ caso.id_caso }}"
+                             style="max-width:340px; width:100%; border-radius:8px; border:1px solid #334155; display:block;">
+                    </a>
+                {% else %}
+                    <p style="font-size:12px; color:#facc15; margin:6px 0 0 0;">
+                        Visualización de fotografía restringida por control RBAC (disponible únicamente para Admin, Jefe de Local, Supervisor y Secretaría).
+                    </p>
+                {% endif %}
+            </div>
         {% endif %}
     </div>
 
-    {% if puede_gestionar_caso %}
+    {% if puede_gestionar_estado %}
         <div class="card">
-            <h3>Acción del Rol ({{ usuario.get_rol_display }})</h3>
+            <h3>Gestión de Estado del Caso (RF04 / RF05)</h3>
             <form method="post">
                 {% csrf_token %}
-                <input type="hidden" name="tipo_accion" value="cambio_estado">
-                <label for="nuevo_estado">Nuevo estado del caso</label>
+                <input type="hidden" name="tipo_accion" value="cambiar_estado">
+
+                <label for="nuevo_estado">Nuevo Estado</label>
                 <select id="nuevo_estado" name="nuevo_estado" required>
-                    {% for est in transiciones_disponibles %}
-                        <option value="{{ est }}">{{ est }}</option>
-                    {% endfor %}
+                    {% if caso.estado_actual == 'CON_DESVIACION' %}
+                        <option value="EN_CORRECCION">En Corrección (Acción correctiva iniciada)</option>
+                        {% if usuario.rol in 'SUPERVISOR,ADMIN' %}
+                            <option value="ESCALADO_SEREMI">Escalado a SEREMI</option>
+                        {% endif %}
+                    {% elif caso.estado_actual == 'EN_CORRECCION' and usuario.rol in 'SUPERVISOR,ADMIN' %}
+                        <option value="ESCALADO_SEREMI">Escalado a SEREMI (Incumplimiento de plazo)</option>
+                    {% endif %}
                 </select>
 
-                <label for="justificacion">Acción correctiva / justificación (obligatoria para auditoría)</label>
-                <textarea id="justificacion" name="justificacion" rows="3" placeholder="Describe la medida aplicada o el motivo del escalamiento..." required></textarea>
+                <label for="justificacion">Acción correctiva / Justificación obligatoria (mín. 5 caracteres)</label>
+                <textarea id="justificacion" name="justificacion" rows="3" required placeholder="Describe la medida tomada o el motivo del cambio..."></textarea>
 
-                <button type="submit">Registrar Cambio de Estado</button>
+                <button class="btn-warn" type="submit">Actualizar estado</button>
             </form>
         </div>
     {% endif %}
 
     {% if puede_reinspeccionar %}
         <div class="card">
-            <h3>2da Visita / Reinspección ({{ usuario.get_rol_display }})</h3>
-            <p style="font-size:13px;color:#94a3b8;margin-top:0;">
-                Si la 2da temperatura queda <strong>Conforme</strong>, el caso actualiza su severidad a <strong>Conforme</strong> y pasa a <strong>CERRADO_EXITOSO</strong>. Si sigue fuera de rango, pasa a <strong>ESCALADO_SEREMI</strong>.
-            </p>
+            <h3>Registrar 2da Visita / Reinspección (RF04 / CAL-03)</h3>
             <form method="post" enctype="multipart/form-data">
                 {% csrf_token %}
                 <input type="hidden" name="tipo_accion" value="reinspeccion">
 
-                <label for="temperatura_segunda">2da temperatura registrada (°C)</label>
-                <input type="number" step="0.1" id="temperatura_segunda" name="temperatura_segunda" placeholder="Ej: -15.0 (Conforme) o -3.0 (Fuera de rango)" required>
+                <label for="temperatura_reinspeccion">Nueva Temperatura Medida (°C)</label>
+                <input id="temperatura_reinspeccion" name="temperatura_reinspeccion" type="text" required placeholder="Ej: -15.2">
 
-                <label for="foto_2da">Foto de 2da visita (opcional, máx. 25 MB)</label>
-                <input type="file" id="foto_2da" name="foto_2da" accept=".jpg,.jpeg,.png,.webp">
+                <label for="foto_reinspeccion">Nueva Fotografía de Evidencia (JPG/PNG, máx. 25 MB)</label>
+                <input id="foto_reinspeccion" name="foto_reinspeccion" type="file" accept="image/jpeg,image/png" required>
 
-                <label for="observaciones_2da">Observaciones de la 2da visita (obligatoria)</label>
-                <textarea id="observaciones_2da" name="observaciones_2da" rows="3" placeholder="Detalle de la medición en la segunda visita..." required></textarea>
+                <label for="observaciones_reinspeccion">Observaciones de 2da visita</label>
+                <textarea id="observaciones_reinspeccion" name="observaciones_reinspeccion" rows="2"></textarea>
 
-                <button type="submit">Registrar Reinspección</button>
+                <button class="btn-primary" type="submit">Registrar Reinspección</button>
             </form>
         </div>
     {% endif %}
 
     <div class="card">
-        <h3>Historial de Estados (Trazabilidad)</h3>
+        <h3>Historial de Estados</h3>
         <table>
             <thead>
                 <tr>
                     <th>Fecha</th>
+                    <th>Usuario</th>
                     <th>Anterior</th>
                     <th>Nuevo</th>
-                    <th>Usuario</th>
                 </tr>
             </thead>
             <tbody>
                 {% for h in historial %}
                     <tr>
                         <td>{{ h.fecha_cambio|date:"d/m/Y H:i:s" }}</td>
+                        <td>{{ h.usuario.nombre }} ({{ h.usuario.rol }})</td>
                         <td>{{ h.estado_anterior }}</td>
                         <td><strong>{{ h.estado_nuevo }}</strong></td>
-                        <td>{{ h.usuario.nombre }} ({{ h.usuario.rol }})</td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="4">Sin movimientos registrados.</td></tr>
+                    <tr><td colspan="4">Sin transiciones registradas aún.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h3>Bitácora de Auditoría del Caso</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Usuario</th>
+                    <th>Acción</th>
+                    <th>Justificación</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in logs %}
+                    <tr>
+                        <td>{{ l.fecha_hora|date:"d/m/Y H:i:s" }}</td>
+                        <td>{% if l.usuario %}{{ l.usuario.nombre }}{% else %}Sistema{% endif %}</td>
+                        <td><code>{{ l.accion }}</code></td>
+                        <td>{{ l.justificacion }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="4">Sin registros de auditoría específicos para este caso.</td></tr>
                 {% endfor %}
             </tbody>
         </table>

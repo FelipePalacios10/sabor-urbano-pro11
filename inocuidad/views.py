@@ -1,103 +1,172 @@
+import hashlib
+import json
+import mimetypes
 from pathlib import Path
-import bcrypt
 from django.conf import settings
-from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
-from inocuidad.models import Local, Usuario, Caso, MatrizRiesgo, HistorialEstado, LogAuditoria
+from django.core.signing import BadSignature, Signer
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404, redirect, render
+
 from inocuidad.auth_utils import (
-    SESSION_USER_ID_KEY,
     autenticar_usuario,
-    obtener_usuario_actual,
+    generar_token_sesion,
+    hashear_password,
     login_requerido_rbac,
+)
+from inocuidad.models import (
+    Caso,
+    EvidenciaFoto,
+    HistorialEstado,
+    Inspeccion,
+    Local,
+    LogAuditoria,
+    MatrizRiesgo,
+    Usuario,
 )
 from inocuidad.services import (
     ErrorValidacionInspeccion,
-    TRANSICIONES_POR_ROL,
-    registrar_inspeccion_completa,
     cambiar_estado_caso,
+    registrar_inspeccion_completa,
     registrar_reinspeccion_caso,
 )
 
+PERMISOS_POR_ROL = {
+    'INSPECTOR': [
+        'Registrar mediciones de temperatura y evidencia fotográfica (RF02/RNF05)',
+        'Registrar segunda visita / reinspección en terreno (RF04)',
+    ],
+    'JEFE_LOCAL': [
+        'Consultar desviaciones, evidencia fotográfica y plazos exclusivamente de su local asignado (RF01/RF03)',
+        'Declarar medida correctiva y pasar caso a En Corrección (RF04)',
+    ],
+    'SUPERVISOR': [
+        'Supervisar casos globales y visualizar evidencia fotográfica auditada (RF01)',
+        'Autorizar correcciones y escalar casos con registro obligatorio en LOG_AUDITORIA (RF05)',
+        'Parametrizar rangos y plazos de la Matriz de Riesgo (RF03 / CAL-04)',
+    ],
+    'SECRETARIA': [
+        'Consulta centralizada de inspecciones, evidencia fotográfica y bitácoras sin edición (RF01/RF06)',
+    ],
+    'ADMIN': [
+        'Acceso consolidado total a locales, casos, evidencia fotográfica y bitácoras (RF06)',
+        'Parametrizar Matriz de Riesgo (RF03)',
+        'Administración de cuentas y roles de usuario (RF07)',
+    ],
+}
+
+_firmador_caso = Signer(salt='sabor-urbano-caso-v1')
+_firmador_sesion = Signer(salt='sabor-urbano-sesion-v1')
+
+
+def generar_token_caso(id_caso: int) -> str:
+    return _firmador_caso.sign(str(id_caso))
+
+
+def resolver_token_caso(token: str) -> int:
+    try:
+        valor_original = _firmador_caso.unsign(token)
+        return int(valor_original)
+    except (BadSignature, ValueError) as exc:
+        raise Http404('Identificador de caso no válido o alterado.') from exc
+
+
+def validar_token_sesion(token_sesion: str, usuario: Usuario) -> bool:
+    try:
+        valor = _firmador_sesion.unsign(token_sesion)
+        return valor == f'{usuario.id_usuario}:{usuario.rol}'
+    except BadSignature:
+        return False
+
+
+def obtener_usuario_sesion(request):
+    usuario_id = request.session.get('usuario_id')
+    if not usuario_id:
+        return None
+    return Usuario.objects.filter(pk=usuario_id, activo=True).select_related('local_asignado').first()
+
 
 def vista_login(request):
-    if obtener_usuario_actual(request):
-        return redirect('panel')
+    usuario_actual = obtener_usuario_sesion(request)
+    if usuario_actual:
+        return redirect('panel', token_sesion=generar_token_sesion(usuario_actual))
 
     if request.method == 'POST':
-        email = request.POST.get('email', '')
+        email = request.POST.get('email', '').strip()
         password = request.POST.get('password', '')
-        usuario, error_msg = autenticar_usuario(email, password)
 
-        if usuario:
-            request.session[SESSION_USER_ID_KEY] = usuario.id_usuario
-            request.session.set_expiry(28800)
-            messages.success(request, f'Bienvenido, {usuario.nombre} ({usuario.get_rol_display()}).')
-            return redirect('panel')
+        usuario, error = autenticar_usuario(email, password)
+        if error:
+            messages.error(request, error)
+            return render(request, 'inocuidad/login.html', {'email': email})
 
-        messages.error(request, error_msg or 'Credenciales inválidas o usuario inactivo.')
+        request.session.cycle_key()
+        request.session['usuario_id'] = usuario.id_usuario
+        request.session['usuario_rol'] = usuario.rol
+        request.session.set_expiry(28800)
+
+        LogAuditoria.objects.create(
+            usuario=usuario,
+            accion='LOGIN_EXITOSO',
+            justificacion=f'Inicio de sesión exitoso de {usuario.nombre} [{usuario.rol}]',
+        )
+        return redirect('panel', token_sesion=generar_token_sesion(usuario))
 
     return render(request, 'inocuidad/login.html')
 
 
 def vista_logout(request):
-    request.session.pop(SESSION_USER_ID_KEY, None)
+    usuario_actual = obtener_usuario_sesion(request)
+    if usuario_actual:
+        LogAuditoria.objects.create(
+            usuario=usuario_actual,
+            accion='LOGOUT',
+            justificacion=f'Cierre de sesión de {usuario_actual.nombre} [{usuario_actual.rol}]',
+        )
     request.session.flush()
-    messages.info(request, 'Sesión cerrada correctamente.')
+    messages.success(request, 'Sesión cerrada correctamente.')
     return redirect('login')
 
 
 @login_requerido_rbac()
-def vista_panel(request):
+def vista_panel(request, token_sesion: str):
     usuario = request.usuario_actual
 
+    if not validar_token_sesion(token_sesion, usuario):
+        return redirect('panel', token_sesion=request.token_sesion)
+
     if usuario.rol == 'JEFE_LOCAL':
-        if usuario.local_asignado:
-            locales = Local.objects.filter(pk=usuario.local_asignado.pk)
-            casos = (
-                Caso.objects.select_related(
-                    'inspeccion__local',
-                    'inspeccion__usuario',
-                    'inspeccion__evidencia_foto',
-                    'matriz',
-                )
-                .filter(inspeccion__local=usuario.local_asignado)
-                .order_by('-id_caso')
-            )
-        else:
-            locales = Local.objects.none()
-            casos = Caso.objects.none()
-    else:
-        locales = Local.objects.all()
+        locales = Local.objects.filter(pk=usuario.local_asignado_id, activo=True)
         casos = (
-            Caso.objects.select_related(
-                'inspeccion__local',
-                'inspeccion__usuario',
-                'inspeccion__evidencia_foto',
-                'matriz',
-            )
-            .all()
+            Caso.objects.filter(inspeccion__local_id=usuario.local_asignado_id)
+            .select_related('inspeccion__local', 'inspeccion__usuario', 'inspeccion__evidencia_foto', 'matriz')
+            .order_by('-id_caso')
+        )
+    else:
+        locales = Local.objects.filter(activo=True)
+        casos = (
+            Caso.objects.all()
+            .select_related('inspeccion__local', 'inspeccion__usuario', 'inspeccion__evidencia_foto', 'matriz')
             .order_by('-id_caso')
         )
 
-    permisos_por_rol = {
-        'INSPECTOR': ['Registrar inspecciones', 'Subir evidencia fotográfica', 'Consultar casos'],
-        'SECRETARIA': ['Consultar bitácoras JSON y auditoría', 'Revisar trazabilidad de casos'],
-        'JEFE_LOCAL': ['Gestionar correcciones de su local asignado', 'Ver casos de su local'],
-        'SUPERVISOR': ['Aprobar cierres, rechazar o escalar casos', 'Supervisar todos los locales'],
-        'ADMIN': ['Acceso total del sistema', 'Gestionar casos, auditoría y parámetros'],
-    }
+    casos_lista = list(casos[:25])
+    for c in casos_lista:
+        c.token_url = generar_token_caso(c.id_caso)
 
     contexto = {
         'usuario': usuario,
+        'token_sesion': request.token_sesion,
+        'permisos': PERMISOS_POR_ROL.get(usuario.rol, []),
+        'locales': locales,
+        'casos': casos_lista,
         'total_locales': locales.count(),
         'total_casos': casos.count(),
-        'casos_activos': casos.exclude(estado_actual__in=['CERRADO_OK', 'CERRADO_EXITOSO', 'ESCALADO_SEREMI']).count(),
-        'casos': casos[:25],
+        'casos_activos': casos.exclude(estado_actual__in=['CERRADO_OK', 'CERRADO_EXITOSO']).count(),
         'puede_inspeccionar': usuario.rol in ['INSPECTOR', 'SUPERVISOR', 'ADMIN'],
-        'puede_ver_auditoria': usuario.rol in ['SECRETARIA', 'SUPERVISOR', 'ADMIN'],
+        'puede_ver_auditoria': usuario.rol in ['ADMIN', 'SUPERVISOR', 'SECRETARIA'],
         'puede_parametrizar_matriz': usuario.rol in ['ADMIN', 'SUPERVISOR'],
         'puede_gestionar_usuarios': usuario.rol == 'ADMIN',
-        'permisos': permisos_por_rol.get(usuario.rol, []),
     }
     return render(request, 'inocuidad/panel.html', contexto)
 
@@ -105,144 +174,221 @@ def vista_panel(request):
 @login_requerido_rbac(roles_permitidos=['INSPECTOR', 'SUPERVISOR', 'ADMIN'])
 def vista_nueva_inspeccion(request):
     usuario = request.usuario_actual
-    locales = Local.objects.all().order_by('id_local')
-    areas = (
-        MatrizRiesgo.objects.values_list('area_protocolo', flat=True)
-        .distinct()
-        .order_by('area_protocolo')
-    )
-    reglas = MatrizRiesgo.objects.all().order_by('area_protocolo', 'temp_min')
+    locales = Local.objects.filter(activo=True).order_by('nombre_local')
+    areas = MatrizRiesgo.objects.values_list('area_protocolo', flat=True).distinct()
 
     if request.method == 'POST':
-        try:
-            local_id = int(request.POST.get('local_id', 0))
-            area_protocolo = request.POST.get('area_protocolo', '').strip()
-            temperatura = float(request.POST.get('temperatura', '').replace(',', '.'))
-            observaciones = request.POST.get('observaciones', '')
-            archivo_foto = request.FILES.get('evidencia_foto')
+        local_id_raw = request.POST.get('local_id', '').strip()
+        area_protocolo = request.POST.get('area_protocolo', '').strip()
+        temperatura_raw = request.POST.get('temperatura', '').strip().replace(',', '.')
+        observaciones = request.POST.get('observaciones', '').strip()
+        archivo_foto = request.FILES.get('foto_evidencia')
 
-            inspeccion, caso, evidencia, ruta_json = registrar_inspeccion_completa(
+        try:
+            if not local_id_raw:
+                raise ErrorValidacionInspeccion('Debes seleccionar un local válido.')
+            local = Local.objects.get(pk=int(local_id_raw), activo=True)
+
+            if not area_protocolo:
+                raise ErrorValidacionInspeccion('Debes seleccionar un área o protocolo.')
+            if not temperatura_raw:
+                raise ErrorValidacionInspeccion('Debes ingresar una temperatura numérica.')
+
+            temperatura = float(temperatura_raw)
+
+            _, caso, _, _ = registrar_inspeccion_completa(
                 usuario=usuario,
-                local_id=local_id,
+                local_id=local.id_local,
                 area_protocolo=area_protocolo,
                 temperatura=temperatura,
                 observaciones=observaciones,
                 archivo_foto=archivo_foto,
             )
-
             messages.success(
                 request,
-                f'Inspección #{inspeccion.id_inspeccion} registrada. '
-                f'Severidad: {caso.matriz.get_severidad_display()} | '
-                f'Estado Caso #{caso.id_caso}: {caso.get_estado_actual_display()} | '
-                f'SHA-256: {evidencia.hash_sha256[:16]}... | '
-                f'Bitácora: {ruta_json}',
+                f'Inspección registrada. Caso #{caso.id_caso} en estado {caso.get_estado_actual_display()} '
+                f'({caso.matriz.get_severidad_display()}).',
             )
-            return redirect('panel')
-
+            return redirect('detalle_caso', token=generar_token_caso(caso.id_caso))
         except ValueError:
-            messages.error(request, 'Debes ingresar una temperatura numérica válida (ej: -14.5 o -2.0).')
-        except ErrorValidacionInspeccion as err:
-            messages.error(request, str(err))
+            messages.error(request, 'Error: El valor de temperatura debe ser numérico (Ej: -15.5).')
+        except ErrorValidacionInspeccion as exc:
+            messages.error(request, str(exc))
+        except Local.DoesNotExist:
+            messages.error(request, 'Debes seleccionar un local válido.')
 
-    contexto = {
-        'usuario': usuario,
-        'locales': locales,
-        'areas': areas,
-        'reglas': reglas,
-    }
-    return render(request, 'inocuidad/nueva_inspeccion.html', contexto)
+    return render(
+        request,
+        'inocuidad/nueva_inspeccion.html',
+        {
+            'usuario': usuario,
+            'token_sesion': request.token_sesion,
+            'locales': locales,
+            'areas': areas,
+        },
+    )
 
 
 @login_requerido_rbac()
-def vista_detalle_caso(request, caso_id: int):
+def vista_detalle_caso(request, token: str):
+    caso_id = resolver_token_caso(token)
     usuario = request.usuario_actual
     caso = get_object_or_404(
-        Caso.objects.select_related(
-            'inspeccion__local',
-            'inspeccion__usuario',
-            'inspeccion__evidencia_foto',
-            'matriz',
-        ),
+        Caso.objects.select_related('inspeccion__local', 'inspeccion__usuario', 'inspeccion__evidencia_foto', 'matriz'),
         pk=caso_id,
     )
+    caso.token_url = generar_token_caso(caso.id_caso)
 
-    if usuario.rol == 'JEFE_LOCAL':
-        if not usuario.local_asignado or caso.inspeccion.local_id != usuario.local_asignado.id_local:
-            messages.error(request, 'Acceso denegado: este caso pertenece a otro local.')
-            return redirect('panel')
+    if usuario.rol == 'JEFE_LOCAL' and caso.inspeccion.local_id != usuario.local_asignado_id:
+        messages.error(request, 'No tienes permiso para ver casos de otro local.')
+        return redirect('panel', token_sesion=request.token_sesion)
 
     if request.method == 'POST':
-        tipo_accion = request.POST.get('tipo_accion', 'cambio_estado').strip()
+        tipo_accion = request.POST.get('tipo_accion', '').strip()
         try:
-            if tipo_accion == 'reinspeccion':
-                temp_2da = float(request.POST.get('temperatura_segunda', '').replace(',', '.'))
-                obs_2da = request.POST.get('observaciones_2da', '')
-                foto_2da = request.FILES.get('foto_2da')
-                registrar_reinspeccion_caso(
+            if tipo_accion == 'cambiar_estado':
+                if usuario.rol not in ['JEFE_LOCAL', 'SUPERVISOR', 'ADMIN']:
+                    raise ErrorValidacionInspeccion('Tu rol no tiene permisos para cambiar el estado del caso.')
+                nuevo_estado = request.POST.get('nuevo_estado', '').strip()
+                justificacion = request.POST.get('justificacion', '').strip()
+                cambiar_estado_caso(
                     caso=caso,
                     usuario=usuario,
-                    temperatura_segunda=temp_2da,
+                    nuevo_estado=nuevo_estado,
+                    justificacion=justificacion,
+                )
+                messages.success(request, f'Estado actualizado a {caso.get_estado_actual_display()}.')
+                return redirect('detalle_caso', token=caso.token_url)
+
+            if tipo_accion == 'reinspeccion':
+                if usuario.rol not in ['INSPECTOR', 'SUPERVISOR', 'ADMIN']:
+                    raise ErrorValidacionInspeccion('Tu rol no tiene permisos para registrar reinspecciones.')
+                temp_2da_raw = request.POST.get('temperatura_reinspeccion', '').strip().replace(',', '.')
+                obs_2da = request.POST.get('observaciones_reinspeccion', '').strip()
+                foto_2da = request.FILES.get('foto_reinspeccion')
+
+                if not temp_2da_raw:
+                    raise ErrorValidacionInspeccion('Debes ingresar la temperatura de la 2da visita.')
+                temperatura_segunda = float(temp_2da_raw)
+
+                caso_actualizado = registrar_reinspeccion_caso(
+                    caso=caso,
+                    usuario=usuario,
+                    temperatura_segunda=temperatura_segunda,
                     observaciones=obs_2da,
                     archivo_foto=foto_2da,
                 )
                 messages.success(
                     request,
-                    f'2da visita registrada en Caso #{caso.id_caso}. Nuevo estado: {caso.get_estado_actual_display()}.',
+                    f'Reinspección registrada. Nuevo estado del caso: {caso_actualizado.get_estado_actual_display()}.',
                 )
-            else:
-                nuevo_estado = request.POST.get('nuevo_estado', '').strip()
-                justificacion = request.POST.get('justificacion', '').strip()
-                cambiar_estado_caso(caso, usuario, nuevo_estado, justificacion)
-                messages.success(request, f'Caso #{caso.id_caso} actualizado a {caso.get_estado_actual_display()}.')
-            return redirect('detalle_caso', caso_id=caso.id_caso)
+                return redirect('detalle_caso', token=caso.token_url)
+
         except ValueError:
-            messages.error(request, 'Debes ingresar una temperatura numérica válida para la 2da visita.')
-        except ErrorValidacionInspeccion as err:
-            messages.error(request, str(err))
+            messages.error(request, 'Error: La temperatura de reinspección debe ser numérica.')
+        except ErrorValidacionInspeccion as exc:
+            messages.error(request, str(exc))
 
-    LogAuditoria.objects.create(
-        usuario=usuario,
-        accion=f'CONSULTA_CASO_{caso.id_caso}',
-        justificacion=f'Consulta de detalle e historial del Caso #{caso.id_caso} por {usuario.nombre} [{usuario.rol}].',
+    historial = caso.historial_estados.select_related('usuario').order_by('-fecha_cambio')
+    logs = LogAuditoria.objects.filter(accion__icontains=f'_{caso.id_caso}').select_related('usuario').order_by('-fecha_hora')
+
+    puede_gestionar_estado = (
+        usuario.rol in ['JEFE_LOCAL', 'SUPERVISOR', 'ADMIN']
+        and caso.estado_actual in ['CON_DESVIACION', 'EN_CORRECCION']
     )
-
-    transiciones_disponibles = TRANSICIONES_POR_ROL.get(usuario.rol, {}).get(caso.estado_actual, [])
     puede_reinspeccionar = (
         usuario.rol in ['INSPECTOR', 'SUPERVISOR', 'ADMIN']
         and caso.estado_actual == 'EN_CORRECCION'
     )
-    historial = HistorialEstado.objects.select_related('usuario').filter(caso=caso).order_by('-fecha_cambio')
+    puede_ver_evidencia = (
+        usuario.rol in ['ADMIN', 'SUPERVISOR', 'SECRETARIA']
+        or (usuario.rol == 'JEFE_LOCAL' and caso.inspeccion.local_id == usuario.local_asignado_id)
+    )
 
-    contexto = {
-        'usuario': usuario,
-        'caso': caso,
-        'historial': historial,
-        'transiciones_disponibles': transiciones_disponibles,
-        'puede_gestionar_caso': usuario.rol in ['JEFE_LOCAL', 'SUPERVISOR', 'ADMIN'] and bool(transiciones_disponibles),
-        'puede_reinspeccionar': puede_reinspeccionar,
-    }
-    return render(request, 'inocuidad/detalle_caso.html', contexto)
+    return render(
+        request,
+        'inocuidad/detalle_caso.html',
+        {
+            'usuario': usuario,
+            'token_sesion': request.token_sesion,
+            'caso': caso,
+            'historial': historial,
+            'logs': logs,
+            'puede_gestionar_estado': puede_gestionar_estado,
+            'puede_reinspeccionar': puede_reinspeccionar,
+            'puede_ver_evidencia': puede_ver_evidencia,
+        },
+    )
 
 
-@login_requerido_rbac(roles_permitidos=['SECRETARIA', 'SUPERVISOR', 'ADMIN'])
+@login_requerido_rbac(roles_permitidos=['ADMIN', 'JEFE_LOCAL', 'SUPERVISOR', 'SECRETARIA'])
+def vista_ver_evidencia(request, token: str):
+    caso_id = resolver_token_caso(token)
+    usuario = request.usuario_actual
+    caso = get_object_or_404(
+        Caso.objects.select_related('inspeccion__local', 'inspeccion__usuario', 'inspeccion__evidencia_foto'),
+        pk=caso_id,
+    )
+
+    if usuario.rol == 'JEFE_LOCAL' and caso.inspeccion.local_id != usuario.local_asignado_id:
+        LogAuditoria.objects.create(
+            usuario=usuario,
+            accion=f'ACCESO_EVIDENCIA_DENEGADO_{caso.id_caso}',
+            justificacion=(
+                f'Intento de acceso a evidencia del Caso #{caso.id_caso} perteneciente a otro local '
+                f'por {usuario.nombre} [{usuario.rol}].'
+            ),
+        )
+        messages.error(request, 'Solo puedes visualizar la evidencia de casos pertenecientes a tu local.')
+        return redirect('panel', token_sesion=request.token_sesion)
+
+    evidencia = getattr(caso.inspeccion, 'evidencia_foto', None)
+    if not evidencia:
+        raise Http404('Este caso no tiene evidencia fotográfica asociada.')
+
+    ruta_fisica = Path(settings.BASE_DIR) / evidencia.ruta_archivo
+    if not ruta_fisica.exists():
+        raise Http404('El archivo físico de evidencia no existe en el servidor.')
+
+    sha256_actual = hashlib.sha256(ruta_fisica.read_bytes()).hexdigest()
+    integridad_ok = (sha256_actual == evidencia.hash_sha256)
+
+    LogAuditoria.objects.create(
+        usuario=usuario,
+        accion=f'VISUALIZACION_EVIDENCIA_CASO_{caso.id_caso}',
+        justificacion=(
+            f'Visualización de evidencia {evidencia.ruta_archivo} '
+            f'(Integridad SHA-256: {"OK" if integridad_ok else "ALTERADA"}) '
+            f'por {usuario.nombre} [{usuario.rol}].'
+        ),
+    )
+
+    tipo_mime, _ = mimetypes.guess_type(str(ruta_fisica))
+    return FileResponse(open(ruta_fisica, 'rb'), content_type=tipo_mime or 'application/octet-stream')
+
+
+@login_requerido_rbac(roles_permitidos=['ADMIN', 'SUPERVISOR', 'SECRETARIA'])
 def vista_auditoria_bitacoras(request):
     usuario = request.usuario_actual
-    logs = LogAuditoria.objects.select_related('usuario').order_by('-fecha_hora')[:50]
+    logs = LogAuditoria.objects.select_related('usuario').order_by('-fecha_hora')[:60]
 
-    bitacora_dir = Path(settings.BASE_DIR) / 'bitacora_json'
-    archivos_json = []
-    if bitacora_dir.exists():
-        for ruta in sorted(bitacora_dir.glob('*.json'), reverse=True)[:30]:
-            archivos_json.append({
-                'nombre': ruta.name,
-                'tamano_kb': round(ruta.stat().st_size / 1024, 2),
+    carpeta_json = Path(settings.BASE_DIR) / 'bitacora_json'
+    bitacoras = []
+    if carpeta_json.exists():
+        for archivo in sorted(carpeta_json.glob('*.json'), reverse=True)[:25]:
+            try:
+                contenido = json.loads(archivo.read_text(encoding='utf-8'))
+            except Exception:
+                contenido = {'error': 'No se pudo leer el archivo JSON'}
+            bitacoras.append({
+                'nombre': archivo.name,
+                'contenido': json.dumps(contenido, ensure_ascii=False, indent=2),
             })
 
     LogAuditoria.objects.create(
         usuario=usuario,
-        accion='CONSULTA_AUDITORIA_BITACORAS',
-        justificacion=f'Lectura de bitácora JSON y log de auditoría por {usuario.nombre} [{usuario.rol}].',
+        accion='CONSULTA_AUDITORIA',
+        justificacion=f'Consulta de bitácoras JSON y logs por {usuario.nombre} [{usuario.rol}]',
     )
 
     return render(
@@ -250,8 +396,9 @@ def vista_auditoria_bitacoras(request):
         'inocuidad/auditoria_bitacoras.html',
         {
             'usuario': usuario,
+            'token_sesion': request.token_sesion,
             'logs': logs,
-            'archivos_json': archivos_json,
+            'bitacoras': bitacoras,
         },
     )
 
@@ -259,52 +406,54 @@ def vista_auditoria_bitacoras(request):
 @login_requerido_rbac(roles_permitidos=['ADMIN', 'SUPERVISOR'])
 def vista_matriz_riesgo(request):
     usuario = request.usuario_actual
-    reglas = MatrizRiesgo.objects.all().order_by('area_protocolo', 'temp_min')
 
     if request.method == 'POST':
-        regla_id = request.POST.get('regla_id')
-        regla = get_object_or_404(MatrizRiesgo, pk=regla_id)
+        regla_id = request.POST.get('regla_id', '').strip()
+        temp_min_raw = request.POST.get('temp_min', '').strip().replace(',', '.')
+        temp_max_raw = request.POST.get('temp_max', '').strip().replace(',', '.')
+        plazo_raw = request.POST.get('plazo_horas', '').strip()
+        motivo = request.POST.get('motivo', '').strip()
+
         try:
-            temp_min = float(request.POST.get('temp_min', '').replace(',', '.'))
-            temp_max = float(request.POST.get('temp_max', '').replace(',', '.'))
-            plazo_horas = int(request.POST.get('plazo_horas', '0'))
+            regla = get_object_or_404(MatrizRiesgo, pk=int(regla_id))
+            temp_min = float(temp_min_raw)
+            temp_max = float(temp_max_raw)
+            plazo_horas = int(plazo_raw)
 
-            if temp_min > temp_max:
-                messages.error(request, 'La temperatura mínima no puede ser mayor que la temperatura máxima.')
-                return redirect('matriz_riesgo')
+            if temp_min >= temp_max:
+                raise ErrorValidacionInspeccion('La temperatura mínima debe ser menor que la temperatura máxima.')
+            if plazo_horas < 0 or plazo_horas > 720:
+                raise ErrorValidacionInspeccion('El plazo en horas debe estar entre 0 y 720.')
+            if len(motivo) < 5:
+                raise ErrorValidacionInspeccion('Debes ingresar un motivo de al menos 5 caracteres para auditar el cambio.')
 
-            if regla.severidad != 'CONFORME' and plazo_horas <= 0:
-                messages.error(request, 'El plazo en horas debe ser mayor a 0 para reglas con desviación.')
-                return redirect('matriz_riesgo')
-
-            anterior = f'[{regla.temp_min}°C a {regla.temp_max}°C, plazo={regla.plazo_horas}h]'
+            anterior = f'[{regla.temp_min} a {regla.temp_max} °C, plazo {regla.plazo_horas}h]'
             regla.temp_min = temp_min
             regla.temp_max = temp_max
-            regla.plazo_horas = max(0, plazo_horas)
+            regla.plazo_horas = plazo_horas
             regla.save(update_fields=['temp_min', 'temp_max', 'plazo_horas'])
 
+            nuevo = f'[{regla.temp_min} a {regla.temp_max} °C, plazo {regla.plazo_horas}h]'
             LogAuditoria.objects.create(
                 usuario=usuario,
-                accion=f'PARAMETRIZACION_MATRIZ_{regla.pk}',
+                accion=f'PARAMETRIZACION_MATRIZ_{regla.id_matriz}',
                 justificacion=(
-                    f'Matriz actualizada ({regla.area_protocolo} - {regla.severidad}): '
-                    f'{anterior} -> [{temp_min}°C a {temp_max}°C, plazo={regla.plazo_horas}h] '
-                    f'por {usuario.nombre} [{usuario.rol}].'
+                    f'Regla {regla.area_protocolo} ({regla.severidad}) modificada por {usuario.nombre} '
+                    f'[{usuario.rol}]: {anterior} -> {nuevo}. Motivo: {motivo}'
                 ),
             )
-            messages.success(
-                request,
-                f'Regla "{regla.area_protocolo} - {regla.get_severidad_display()}" actualizada y auditada.',
-            )
+            messages.success(request, f'Regla "{regla.area_protocolo} - {regla.get_severidad_display()}" actualizada y auditada.')
             return redirect('matriz_riesgo')
-        except ValueError:
-            messages.error(request, 'Ingresa valores numéricos válidos para temperaturas y plazo en horas.')
+        except (ValueError, ErrorValidacionInspeccion) as exc:
+            messages.error(request, str(exc))
 
+    reglas = MatrizRiesgo.objects.all().order_by('area_protocolo', 'id_matriz')
     return render(
         request,
         'inocuidad/matriz_riesgo.html',
         {
             'usuario': usuario,
+            'token_sesion': request.token_sesion,
             'reglas': reglas,
         },
     )
@@ -312,88 +461,90 @@ def vista_matriz_riesgo(request):
 
 @login_requerido_rbac(roles_permitidos=['ADMIN'])
 def vista_usuarios(request):
-    usuario_actual = request.usuario_actual
-    locales = Local.objects.all().order_by('id_local')
-    usuarios = Usuario.objects.select_related('local_asignado').all().order_by('id_usuario')
+    usuario = request.usuario_actual
 
     if request.method == 'POST':
-        accion_form = request.POST.get('accion_form', 'crear').strip()
+        accion_form = request.POST.get('accion_form', '').strip()
 
-        if accion_form == 'toggle_activo':
-            target_id = request.POST.get('usuario_id')
-            target_user = get_object_or_404(Usuario, pk=target_id)
-            if target_user.pk == usuario_actual.pk:
-                messages.error(request, 'No puedes desactivar tu propia cuenta activa.')
+        try:
+            if accion_form == 'crear_usuario':
+                nombre = request.POST.get('nombre', '').strip()
+                email = request.POST.get('email', '').strip().lower()
+                password = request.POST.get('password', '')
+                rol = request.POST.get('rol', '').strip()
+                local_id = request.POST.get('local_id', '').strip()
+
+                roles_validos = [r[0] for r in Usuario.ROLES]
+                if len(nombre) < 3:
+                    raise ErrorValidacionInspeccion('El nombre debe tener al menos 3 caracteres.')
+                if '@' not in email or Usuario.objects.filter(email__iexact=email).exists():
+                    raise ErrorValidacionInspeccion('Correo inválido o ya registrado en el sistema.')
+                if len(password) < 6:
+                    raise ErrorValidacionInspeccion('La contraseña inicial debe tener al menos 6 caracteres.')
+                if rol not in roles_validos:
+                    raise ErrorValidacionInspeccion('Rol seleccionado no válido.')
+
+                local_asignado = None
+                if rol == 'JEFE_LOCAL':
+                    if not local_id:
+                        raise ErrorValidacionInspeccion('Un Jefe de Local debe tener un local asignado.')
+                    local_asignado = get_object_or_404(Local, pk=int(local_id), activo=True)
+                elif local_id:
+                    local_asignado = Local.objects.filter(pk=int(local_id), activo=True).first()
+
+                nuevo_u = Usuario.objects.create(
+                    nombre=nombre,
+                    email=email,
+                    password_hash=hashear_password(password),
+                    rol=rol,
+                    local_asignado=local_asignado,
+                    activo=True,
+                )
+                LogAuditoria.objects.create(
+                    usuario=usuario,
+                    accion=f'ALTA_USUARIO_{nuevo_u.id_usuario}',
+                    justificacion=(
+                        f'Usuario creado: {nuevo_u.nombre} ({nuevo_u.email}) con rol {nuevo_u.rol} '
+                        f'por {usuario.nombre} [ADMIN].'
+                    ),
+                )
+                messages.success(request, f'Usuario {nuevo_u.nombre} creado correctamente.')
                 return redirect('gestion_usuarios')
 
-            target_user.activo = not target_user.activo
-            target_user.save(update_fields=['activo'])
-            estado_txt = 'ACTIVADO' if target_user.activo else 'DESACTIVADO (BAJA)'
+            if accion_form == 'toggle_estado':
+                target_id = int(request.POST.get('usuario_id', '0'))
+                target = get_object_or_404(Usuario, pk=target_id)
+                if target.id_usuario == usuario.id_usuario:
+                    raise ErrorValidacionInspeccion('No puedes desactivar tu propia cuenta de Administrador activa.')
 
-            LogAuditoria.objects.create(
-                usuario=usuario_actual,
-                accion=f'RF07_USUARIO_{estado_txt}_{target_user.pk}',
-                justificacion=(
-                    f'RF07: Usuario {target_user.email} ({target_user.rol}) marcado como {estado_txt} '
-                    f'por {usuario_actual.nombre} [{usuario_actual.rol}].'
-                ),
-            )
-            messages.success(request, f'Usuario {target_user.email} ahora está {estado_txt}.')
-            return redirect('gestion_usuarios')
+                target.activo = not target.activo
+                target.save(update_fields=['activo'])
 
-        nombre = request.POST.get('nombre', '').strip()
-        email = request.POST.get('email', '').strip().lower()
-        password_plano = request.POST.get('password', '')
-        rol = request.POST.get('rol', 'INSPECTOR').strip()
-        local_id = request.POST.get('local_id', '').strip()
-
-        if len(nombre) < 3 or '@' not in email or len(password_plano) < 6:
-            messages.error(request, 'Completa nombre (mín. 3), correo válido y contraseña (mín. 6 caracteres).')
-            return redirect('gestion_usuarios')
-
-        if Usuario.objects.filter(email__iexact=email).exists():
-            messages.error(request, f'Ya existe un usuario registrado con el correo {email}.')
-            return redirect('gestion_usuarios')
-
-        local_obj = None
-        if rol == 'JEFE_LOCAL':
-            if not local_id:
-                messages.error(request, 'Debes asignar un local para el rol JEFE_LOCAL.')
+                estado_txt = 'ACTIVADO' if target.activo else 'DESACTIVADO'
+                LogAuditoria.objects.create(
+                    usuario=usuario,
+                    accion=f'ESTADO_USUARIO_{target.id_usuario}_{estado_txt}',
+                    justificacion=(
+                        f'Cuenta {target.email} [{target.rol}] marcada como {estado_txt} '
+                        f'por {usuario.nombre} [ADMIN].'
+                    ),
+                )
+                messages.success(request, f'Cuenta {target.email} ahora está {estado_txt}.')
                 return redirect('gestion_usuarios')
-            local_obj = get_object_or_404(Local, pk=int(local_id))
 
-        hash_bcrypt = bcrypt.hashpw(
-            password_plano.encode('utf-8'),
-            bcrypt.gensalt(rounds=12),
-        ).decode('utf-8')
+        except (ValueError, ErrorValidacionInspeccion) as exc:
+            messages.error(request, str(exc))
 
-        nuevo_usuario = Usuario.objects.create(
-            nombre=nombre,
-            email=email,
-            password_hash=hash_bcrypt,
-            rol=rol,
-            local_asignado=local_obj,
-            activo=True,
-        )
-
-        LogAuditoria.objects.create(
-            usuario=usuario_actual,
-            accion=f'RF07_ALTA_USUARIO_{nuevo_usuario.pk}',
-            justificacion=(
-                f'RF07: Alta de usuario {nuevo_usuario.email} con rol {nuevo_usuario.rol}'
-                f'{f" en {local_obj.nombre_local}" if local_obj else ""} '
-                f'por {usuario_actual.nombre} [{usuario_actual.rol}].'
-            ),
-        )
-        messages.success(request, f'Usuario "{nuevo_usuario.nombre}" ({nuevo_usuario.rol}) creado correctamente.')
-        return redirect('gestion_usuarios')
-
+    usuarios = Usuario.objects.select_related('local_asignado').order_by('id_usuario')
+    locales = Local.objects.filter(activo=True).order_by('nombre_local')
     return render(
         request,
         'inocuidad/usuarios.html',
         {
-            'usuario': usuario_actual,
+            'usuario': usuario,
+            'token_sesion': request.token_sesion,
             'usuarios': usuarios,
             'locales': locales,
+            'roles': Usuario.ROLES,
         },
     )

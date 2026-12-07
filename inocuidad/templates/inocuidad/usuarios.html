@@ -24,7 +24,7 @@
 </head>
 <body>
 <div class="wrap">
-    <a class="btn" href="{% url 'panel' %}">← Volver al Panel</a>
+    <a class="btn btn-back" href="{% url 'panel' token_sesion %}">← Volver al panel</a>
 
     {% if messages %}
         {% for message in messages %}
