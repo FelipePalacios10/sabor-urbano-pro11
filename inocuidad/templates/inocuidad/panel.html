@@ -3,33 +3,42 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sabor Urbano - Panel de Inocuidad</title>
+    <title>Sabor Urbano - Dashboard Corporativo de Inocuidad</title>
     <style>
         body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
-        .wrap { max-width: 1140px; margin: 0 auto; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 20px; border-radius: 10px; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
-        .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
-        .card { background: #1e293b; padding: 18px; border-radius: 10px; }
-        .card h3 { margin: 0 0 8px 0; font-size: 13px; color: #94a3b8; text-transform: uppercase; }
-        .card .num { font-size: 28px; font-weight: bold; color: #38bdf8; }
-        .btn-logout { background: #dc2626; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; }
-        .btn-primary { background: #16a34a; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; }
-        .btn-sec { background: #0284c7; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; }
+        .wrap { max-width: 1180px; margin: 0 auto; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 20px; border-radius: 10px; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; }
+        .syncbar { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 10px 16px; border-radius: 8px; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; font-size: 13px; border: 1px solid #334155; }
+        .sync-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .contador-pill { background: #0f172a; border: 1px solid #475569; padding: 3px 9px; border-radius: 999px; font-weight: bold; color: #38bdf8; font-variant-numeric: tabular-nums; }
+        .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
+        .card { background: #1e293b; padding: 16px; border-radius: 10px; border: 1px solid #1e293b; }
+        .card h3 { margin: 0 0 8px 0; font-size: 12px; color: #94a3b8; text-transform: uppercase; }
+        .card .num { font-size: 26px; font-weight: bold; color: #38bdf8; }
+        .num-ok { color: #4ade80 !important; }
+        .num-crit { color: #f87171 !important; }
+        .num-warn { color: #fbbf24 !important; }
+        .btn-logout { background: #dc2626; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; }
+        .btn-primary { background: #16a34a; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; }
+        .btn-sec { background: #0284c7; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; }
+        .btn-filter { background: #334155; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; }
         .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-        .msg-ok { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
-        .msg-err { background: #7f1d1d; color: #fecaca; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
+        .msg-ok { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
+        .msg-err { background: #7f1d1d; color: #fecaca; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
+        .readonly-banner { background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35); color: #bae6fd; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
+        .filter-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; background: #1e293b; padding: 12px 16px; border-radius: 8px; }
+        .filter-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; }
+        select { padding: 7px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 13px; }
         table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; font-size: 13px; }
         th, td { padding: 12px; text-align: left; border-bottom: 1px solid #334155; }
         th { background: #020617; color: #94a3b8; font-size: 12px; text-transform: uppercase; }
         a.caso-link { color: #38bdf8; font-weight: bold; text-decoration: none; }
         ul { margin: 6px 0 0 0; padding-left: 18px; color: #cbd5e1; font-size: 14px; }
 
-        /* Colores de Severidad */
         .sev-conforme { color: #22c55e; font-weight: bold; }
         .sev-leve { color: #facc15; font-weight: bold; }
         .sev-critica { color: #ef4444; font-weight: bold; }
 
-        /* Badges de Estado */
         .badge { display: inline-block; padding: 4px 9px; border-radius: 999px; font-size: 12px; font-weight: bold; }
         .est-ok { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
         .est-desv { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
@@ -50,7 +59,7 @@
                 <a class="btn-primary" href="{% url 'nueva_inspeccion' %}">+ Nueva Inspección</a>
             {% endif %}
             {% if puede_ver_auditoria %}
-                <a class="btn-sec" href="{% url 'auditoria_bitacoras' %}">Bitácoras y Auditoría</a>
+                <a class="btn-sec" href="{% url 'auditoria_bitacoras' %}">Consultar Históricos</a>
             {% endif %}
             {% if puede_parametrizar_matriz %}
                 <a class="btn-sec" href="{% url 'matriz_riesgo' %}">Matriz de Riesgo</a>
@@ -62,6 +71,25 @@
         </div>
     </div>
 
+    <div class="syncbar">
+        <div class="sync-info">
+            <span>Última actualización: <strong id="hora-actualizacion">--:--:--</strong></span>
+            <span style="color:#94a3b8;">· Sincronización auto: Polling 60s</span>
+            <span class="contador-pill" id="contador-sync">60s</span>
+        </div>
+        <button type="button" class="btn-sec" id="btn-actualizar-ahora">Actualizar Ahora</button>
+    </div>
+
+    <div id="error-conexion-panel" class="msg-err" style="display:none;">
+        Error de conexión con el servidor. Reintentando actualización en 60 segundos...
+    </div>
+
+    {% if es_secretaria %}
+        <div class="readonly-banner">
+            <strong>Modo Lectura Exclusivo (Secretaría):</strong> Perfil habilitado únicamente para consulta de indicadores, casos, evidencias y bitácoras sin modificación ni eliminación.
+        </div>
+    {% endif %}
+
     {% if messages %}
         {% for message in messages %}
             <div class="{% if message.tags == 'error' %}msg-err{% else %}msg-ok{% endif %}">{{ message }}</div>
@@ -69,18 +97,41 @@
     {% endif %}
 
     <div class="cards">
+        <div class="card"><h3>Cumplimiento %</h3><div class="num num-ok">{{ cumplimiento_pct }}%</div></div>
+        <div class="card"><h3>Casos Críticos Abiertos</h3><div class="num num-crit">{{ casos_criticos_abiertos }}</div></div>
+        <div class="card"><h3>Escalamiento SEREMI %</h3><div class="num num-warn">{{ tasa_escalamiento_seremi_pct }}%</div></div>
         <div class="card"><h3>Locales visibles</h3><div class="num">{{ total_locales }}</div></div>
-        <div class="card"><h3>Casos visibles</h3><div class="num">{{ total_casos }}</div></div>
         <div class="card"><h3>Casos activos</h3><div class="num">{{ casos_activos }}</div></div>
     </div>
 
-    <div class="card" style="margin-bottom:20px;">
+    <div class="card" style="margin-bottom:18px;">
         <h3>Permisos activos para tu rol ({{ usuario.get_rol_display }})</h3>
         <ul>
             {% for p in permisos %}
                 <li>{{ p }}</li>
             {% endfor %}
         </ul>
+    </div>
+
+    <div class="filter-bar">
+        <form method="get" class="filter-form">
+            <label for="filtro-local" style="font-size:13px; color:#cbd5e1;">Local:</label>
+            <select id="filtro-local" name="local_id">
+                <option value="">Todos los locales ({{ total_locales }})</option>
+                {% for loc in locales_filtro %}
+                    <option value="{{ loc.id_local }}" {% if local_filtro_id == loc.id_local|stringformat:"s" %}selected{% endif %}>
+                        {{ loc.nombre_local }}
+                    </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn-filter">Filtrar por Local</button>
+            {% if local_filtro_id %}
+                <a href="{% url 'panel' token_sesion %}" style="color:#38bdf8; font-size:13px; text-decoration:none;">Ver todos</a>
+            {% endif %}
+        </form>
+        <div style="font-size:13px; color:#94a3b8;">
+            Mostrando <strong>{{ casos|length }}</strong> de <strong>{{ total_casos }}</strong> casos
+        </div>
     </div>
 
     <table>
@@ -127,10 +178,68 @@
                     <td>{% if c.inspeccion.evidencia_foto %}<code>{{ c.inspeccion.evidencia_foto.hash_sha256|slice:":16" }}...</code>{% else %}—{% endif %}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="7">No hay casos registrados todavía.</td></tr>
+                <tr><td colspan="7">No hay casos registrados para el filtro seleccionado.</td></tr>
             {% endfor %}
         </tbody>
     </table>
 </div>
+
+<script>
+(function () {
+    const elHora = document.getElementById('hora-actualizacion');
+    const elContador = document.getElementById('contador-sync');
+    const btnActualizar = document.getElementById('btn-actualizar-ahora');
+    const elError = document.getElementById('error-conexion-panel');
+    let segundosRestantes = 60;
+
+    function actualizarReloj() {
+        if (elHora) {
+            elHora.textContent = new Date().toTimeString().split(' ')[0];
+        }
+    }
+
+    async function sincronizarPanel() {
+        try {
+            const resp = await fetch(window.location.href, {
+                method: 'GET',
+                cache: 'no-store',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!resp.ok) {
+                throw new Error('Error HTTP ' + resp.status);
+            }
+            if (elError) {
+                elError.style.display = 'none';
+            }
+            window.location.reload();
+        } catch (e) {
+            segundosRestantes = 60;
+            if (elContador) {
+                elContador.textContent = '60s';
+            }
+            if (elError) {
+                elError.style.display = 'block';
+            }
+        }
+    }
+
+    actualizarReloj();
+
+    if (btnActualizar) {
+        btnActualizar.addEventListener('click', sincronizarPanel);
+    }
+
+    setInterval(function () {
+        segundosRestantes -= 1;
+        if (segundosRestantes <= 0) {
+            sincronizarPanel();
+            return;
+        }
+        if (elContador) {
+            elContador.textContent = segundosRestantes + 's';
+        }
+    }, 1000);
+})();
+</script>
 </body>
 </html>

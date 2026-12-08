@@ -46,7 +46,7 @@ PERMISOS_POR_ROL = {
         'Parametrizar rangos y plazos de la Matriz de Riesgo (RF03 / CAL-04)',
     ],
     'SECRETARIA': [
-        'Consulta centralizada de inspecciones, evidencia fotográfica y bitácoras sin edición (RF01/RF06)',
+        'Modo lectura exclusivo: consulta centralizada de inspecciones, evidencia fotográfica y bitácoras sin edición (RF01/RF06)',
     ],
     'ADMIN': [
         'Acceso consolidado total a locales, casos, evidencia fotográfica y bitácoras (RF06)',
@@ -136,53 +136,82 @@ def vista_panel(request, token_sesion: str):
         return redirect('panel', token_sesion=request.token_sesion)
 
     if usuario.rol == 'JEFE_LOCAL':
-        locales = Local.objects.filter(pk=usuario.local_asignado_id, activo=True)
-        casos = (
+        locales_base = Local.objects.filter(pk=usuario.local_asignado_id, activo=True)
+        casos_base = (
             Caso.objects.filter(inspeccion__local_id=usuario.local_asignado_id)
             .select_related('inspeccion__local', 'inspeccion__usuario', 'inspeccion__evidencia_foto', 'matriz')
             .order_by('-id_caso')
         )
     else:
-        locales = Local.objects.filter(activo=True)
-        casos = (
+        locales_base = Local.objects.filter(activo=True).order_by('nombre_local')
+        casos_base = (
             Caso.objects.all()
             .select_related('inspeccion__local', 'inspeccion__usuario', 'inspeccion__evidencia_foto', 'matriz')
             .order_by('-id_caso')
         )
 
-    casos_lista = list(casos[:25])
+    local_filtro_id = request.GET.get('local_id', '').strip()
+    casos_filtrados = casos_base
+    if local_filtro_id.isdigit():
+        casos_filtrados = casos_filtrados.filter(inspeccion__local_id=int(local_filtro_id))
+
+    total_casos = casos_base.count()
+    casos_cerrados_ok = casos_base.filter(
+        estado_actual__in=['CERRADO_OK', 'CERRADO_EXITOSO']
+    ).count()
+    cumplimiento_pct = round((casos_cerrados_ok / total_casos) * 100, 1) if total_casos > 0 else 100.0
+
+    casos_criticos_abiertos = casos_base.filter(
+        matriz__severidad='FALLA_CRITICA'
+    ).exclude(
+        estado_actual__in=['CERRADO_OK', 'CERRADO_EXITOSO']
+    ).count()
+
+    casos_escalados_seremi = casos_base.filter(estado_actual='ESCALADO_SEREMI').count()
+    tasa_escalamiento_seremi_pct = round((casos_escalados_seremi / total_casos) * 100, 1) if total_casos > 0 else 0.0
+
+    casos_lista = list(casos_filtrados[:25])
     for c in casos_lista:
         c.token_url = generar_token_caso(c.id_caso)
+
+    es_secretaria = usuario.rol == 'SECRETARIA'
 
     contexto = {
         'usuario': usuario,
         'token_sesion': request.token_sesion,
         'permisos': PERMISOS_POR_ROL.get(usuario.rol, []),
-        'locales': locales,
+        'locales': locales_base,
+        'locales_filtro': locales_base,
+        'local_filtro_id': local_filtro_id,
         'casos': casos_lista,
-        'total_locales': locales.count(),
-        'total_casos': casos.count(),
-        'casos_activos': casos.exclude(estado_actual__in=['CERRADO_OK', 'CERRADO_EXITOSO']).count(),
-        'puede_inspeccionar': usuario.rol in ['INSPECTOR', 'SUPERVISOR', 'ADMIN'],
+        'total_locales': locales_base.count(),
+        'total_casos': total_casos,
+        'casos_activos': casos_base.exclude(estado_actual__in=['CERRADO_OK', 'CERRADO_EXITOSO']).count(),
+        'cumplimiento_pct': cumplimiento_pct,
+        'casos_criticos_abiertos': casos_criticos_abiertos,
+        'tasa_escalamiento_seremi_pct': tasa_escalamiento_seremi_pct,
+        'es_secretaria': es_secretaria,
+        'puede_inspeccionar': (not es_secretaria) and (usuario.rol in ['INSPECTOR', 'ADMIN']),
         'puede_ver_auditoria': usuario.rol in ['ADMIN', 'SUPERVISOR', 'SECRETARIA'],
-        'puede_parametrizar_matriz': usuario.rol in ['ADMIN', 'SUPERVISOR'],
-        'puede_gestionar_usuarios': usuario.rol == 'ADMIN',
+        'puede_parametrizar_matriz': (not es_secretaria) and (usuario.rol in ['ADMIN', 'SUPERVISOR']),
+        'puede_gestionar_usuarios': (not es_secretaria) and (usuario.rol == 'ADMIN'),
     }
     return render(request, 'inocuidad/panel.html', contexto)
 
 
-@login_requerido_rbac(roles_permitidos=['INSPECTOR', 'SUPERVISOR', 'ADMIN'])
+@login_requerido_rbac(roles_permitidos=['INSPECTOR', 'ADMIN'])
 def vista_nueva_inspeccion(request):
     usuario = request.usuario_actual
     locales = Local.objects.filter(activo=True).order_by('nombre_local')
     areas = MatrizRiesgo.objects.values_list('area_protocolo', flat=True).distinct()
+    reglas = MatrizRiesgo.objects.all().order_by('area_protocolo', 'id_matriz')
 
     if request.method == 'POST':
         local_id_raw = request.POST.get('local_id', '').strip()
         area_protocolo = request.POST.get('area_protocolo', '').strip()
         temperatura_raw = request.POST.get('temperatura', '').strip().replace(',', '.')
         observaciones = request.POST.get('observaciones', '').strip()
-        archivo_foto = request.FILES.get('foto_evidencia')
+        archivo_foto = request.FILES.get('foto_evidencia') or request.FILES.get('evidencia_foto')
 
         try:
             if not local_id_raw:
@@ -225,6 +254,7 @@ def vista_nueva_inspeccion(request):
             'token_sesion': request.token_sesion,
             'locales': locales,
             'areas': areas,
+            'reglas': reglas,
         },
     )
 
@@ -244,6 +274,10 @@ def vista_detalle_caso(request, token: str):
         return redirect('panel', token_sesion=request.token_sesion)
 
     if request.method == 'POST':
+        if usuario.rol == 'SECRETARIA':
+            messages.error(request, 'El perfil Secretaría opera en modo de solo lectura.')
+            return redirect('detalle_caso', token=caso.token_url)
+
         tipo_accion = request.POST.get('tipo_accion', '').strip()
         try:
             if tipo_accion == 'cambiar_estado':
@@ -261,7 +295,7 @@ def vista_detalle_caso(request, token: str):
                 return redirect('detalle_caso', token=caso.token_url)
 
             if tipo_accion == 'reinspeccion':
-                if usuario.rol not in ['INSPECTOR', 'SUPERVISOR', 'ADMIN']:
+                if usuario.rol not in ['INSPECTOR', 'ADMIN']:
                     raise ErrorValidacionInspeccion('Tu rol no tiene permisos para registrar reinspecciones.')
                 temp_2da_raw = request.POST.get('temperatura_reinspeccion', '').strip().replace(',', '.')
                 obs_2da = request.POST.get('observaciones_reinspeccion', '').strip()
@@ -297,7 +331,7 @@ def vista_detalle_caso(request, token: str):
         and caso.estado_actual in ['CON_DESVIACION', 'EN_CORRECCION']
     )
     puede_reinspeccionar = (
-        usuario.rol in ['INSPECTOR', 'SUPERVISOR', 'ADMIN']
+        usuario.rol in ['INSPECTOR', 'ADMIN']
         and caso.estado_actual == 'EN_CORRECCION'
     )
     puede_ver_evidencia = (
@@ -374,8 +408,13 @@ def vista_auditoria_bitacoras(request):
 
     carpeta_json = Path(settings.BASE_DIR) / 'bitacora_json'
     bitacoras = []
+    archivos_json = []
     if carpeta_json.exists():
         for archivo in sorted(carpeta_json.glob('*.json'), reverse=True)[:25]:
+            archivos_json.append({
+                'nombre': archivo.name,
+                'tamano_kb': round(archivo.stat().st_size / 1024, 1),
+            })
             try:
                 contenido = json.loads(archivo.read_text(encoding='utf-8'))
             except Exception:
@@ -399,6 +438,7 @@ def vista_auditoria_bitacoras(request):
             'token_sesion': request.token_sesion,
             'logs': logs,
             'bitacoras': bitacoras,
+            'archivos_json': archivos_json,
         },
     )
 
