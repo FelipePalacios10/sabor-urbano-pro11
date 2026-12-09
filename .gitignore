@@ -8,3 +8,5 @@ uploads/*
 bitacora_json/*
 !bitacora_json/.gitkeep
 .vscode/
+staticfiles/
+.env
