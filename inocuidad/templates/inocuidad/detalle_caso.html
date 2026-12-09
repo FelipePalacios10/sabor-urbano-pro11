@@ -5,27 +5,31 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Caso #{{ caso.id_caso }} - Sabor Urbano</title>
     <style>
+        * { box-sizing: border-box; }
         body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
         .wrap { max-width: 920px; margin: 0 auto; }
+        .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
         .card { background: #1e293b; padding: 20px; border-radius: 10px; margin-bottom: 18px; }
         h2, h3 { margin-top: 0; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
         .item { background: #0f172a; padding: 12px; border-radius: 8px; }
         .item span { display: block; font-size: 12px; color: #94a3b8; }
         .item strong { font-size: 15px; }
-        label { display: block; margin-top: 12px; font-size: 13px; color: #cbd5e1; }
-        input, select, textarea { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #fff; }
-        button, .btn { display: inline-block; margin-top: 14px; padding: 10px 16px; border-radius: 6px; border: none; font-weight: bold; cursor: pointer; text-decoration: none; font-size: 13px; }
+        label { display: block; margin-top: 12px; font-size: 13px; color: #cbd5e1; font-weight: bold; }
+        input, select, textarea { width: 100%; margin-top: 6px; padding: 11px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 16px; }
+        input[type="file"] { font-size: 14px; }
+        button, .btn { display: inline-block; margin-top: 14px; padding: 11px 16px; border-radius: 6px; border: none; font-weight: bold; cursor: pointer; text-decoration: none; font-size: 14px; text-align: center; }
         .btn-primary { background: #16a34a; color: #fff; }
         .btn-warn { background: #d97706; color: #fff; }
         .btn-back { background: #334155; color: #fff; margin-top: 0; }
         .msg-ok { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
         .msg-err { background: #7f1d1d; color: #fecaca; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
-        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 13px; }
         th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
         th { color: #94a3b8; }
+        .hash-break { word-break: break-all; }
 
-        /* Colores de Severidad y Estados */
         .sev-conforme { color: #22c55e; }
         .sev-leve { color: #facc15; }
         .sev-critica { color: #ef4444; }
@@ -35,12 +39,20 @@
         .est-corr { background: rgba(250, 204, 21, 0.16); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.35); }
         .est-reinsp { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); }
         .est-seremi { background: rgba(244, 63, 94, 0.22); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.45); }
+
+        @media (max-width: 680px) {
+            body { padding: 12px; }
+            .card { padding: 15px; }
+            .grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+            button, .btn { width: 100%; }
+            .header-top .btn-back { width: auto; }
+        }
     </style>
 </head>
 <body>
 <div class="wrap">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
-        <h2>Detalle Caso #{{ caso.id_caso }}</h2>
+    <div class="header-top">
+        <h2 style="margin:0;">Detalle Caso #{{ caso.id_caso }}</h2>
         <a class="btn btn-back" href="{% url 'panel' token_sesion %}">← Volver al panel</a>
     </div>
 
@@ -54,7 +66,7 @@
         <div class="grid">
             <div class="item"><span>Local</span><strong>{{ caso.inspeccion.local.nombre_local }}</strong></div>
             <div class="item"><span>Área / Protocolo</span><strong>{{ caso.inspeccion.area_protocolo }}</strong></div>
-            <div class="item"><span>Temperatura 1ra Visita</span><strong>{{ caso.inspeccion.temperatura }} °C</strong></div>
+            <div class="item"><span>Temp. 1ra Visita</span><strong>{{ caso.inspeccion.temperatura|floatformat:"-2" }} °C</strong></div>
             <div class="item">
                 <span>Severidad</span>
                 {% if caso.matriz.severidad == 'CONFORME' %}
@@ -88,7 +100,7 @@
 
         {% if caso.inspeccion.evidencia_foto %}
             <div style="margin-top:16px; padding-top:14px; border-top:1px solid #334155;">
-                <p style="font-size:12px; color:#94a3b8; margin:0 0 8px 0;">
+                <p class="hash-break" style="font-size:12px; color:#94a3b8; margin:0 0 8px 0;">
                     <strong>Evidencia fotográfica:</strong> {{ caso.inspeccion.evidencia_foto.ruta_archivo }}<br>
                     <strong>Sello SHA-256:</strong> <code>{{ caso.inspeccion.evidencia_foto.hash_sha256 }}</code>
                 </p>
@@ -99,7 +111,7 @@
                     </p>
                     <div style="margin-bottom:10px;">
                         <a href="{% url 'ver_evidencia' caso.token_url %}" target="_blank" rel="noopener"
-                           style="display:inline-block; background:#0284c7; color:#fff; text-decoration:none; padding:8px 14px; border-radius:6px; font-size:13px; font-weight:bold;">
+                           style="display:inline-block; background:#0284c7; color:#fff; text-decoration:none; padding:10px 14px; border-radius:6px; font-size:13px; font-weight:bold;">
                             Abrir fotografía en tamaño completo (Auditado)
                         </a>
                     </div>
@@ -152,13 +164,13 @@
                 <input type="hidden" name="tipo_accion" value="reinspeccion">
 
                 <label for="temperatura_reinspeccion">Nueva Temperatura Medida (°C)</label>
-                <input id="temperatura_reinspeccion" name="temperatura_reinspeccion" type="text" required placeholder="Ej: -15.2">
+                <input id="temperatura_reinspeccion" name="temperatura_reinspeccion" type="text" pattern="^-?\d+([.,]\d+)?$" required placeholder="Ej: -15.2">
 
-                <label for="foto_reinspeccion">Nueva Fotografía de Evidencia (JPG/PNG, máx. 25 MB)</label>
-                <input id="foto_reinspeccion" name="foto_reinspeccion" type="file" accept="image/jpeg,image/png" required>
+                <label for="foto_reinspeccion">Nueva Fotografía de Evidencia (JPG/PNG/WEBP, máx. 25 MB)</label>
+                <input id="foto_reinspeccion" name="foto_reinspeccion" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required>
 
                 <label for="observaciones_reinspeccion">Observaciones de 2da visita</label>
-                <textarea id="observaciones_reinspeccion" name="observaciones_reinspeccion" rows="2"></textarea>
+                <textarea id="observaciones_reinspeccion" name="observaciones_reinspeccion" rows="2" required></textarea>
 
                 <button class="btn-primary" type="submit">Registrar Reinspección</button>
             </form>
@@ -167,55 +179,75 @@
 
     <div class="card">
         <h3>Historial de Estados</h3>
-        <table>
-            <thead>
-                <tr>
-                    <th>Fecha</th>
-                    <th>Usuario</th>
-                    <th>Anterior</th>
-                    <th>Nuevo</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for h in historial %}
+        <div class="table-responsive">
+            <table>
+                <thead>
                     <tr>
-                        <td>{{ h.fecha_cambio|date:"d/m/Y H:i:s" }}</td>
-                        <td>{{ h.usuario.nombre }} ({{ h.usuario.rol }})</td>
-                        <td>{{ h.estado_anterior }}</td>
-                        <td><strong>{{ h.estado_nuevo }}</strong></td>
+                        <th>Fecha</th>
+                        <th>Usuario</th>
+                        <th>Anterior</th>
+                        <th>Nuevo</th>
                     </tr>
-                {% empty %}
-                    <tr><td colspan="4">Sin transiciones registradas aún.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for h in historial %}
+                        <tr>
+                            <td>{{ h.fecha_cambio|date:"d/m/Y H:i:s" }}</td>
+                            <td>{{ h.usuario.nombre }} ({{ h.usuario.rol }})</td>
+                            <td>{{ h.estado_anterior }}</td>
+                            <td><strong>{{ h.estado_nuevo }}</strong></td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="4">Sin transiciones registradas aún.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 
     <div class="card">
         <h3>Bitácora de Auditoría del Caso</h3>
-        <table>
-            <thead>
-                <tr>
-                    <th>Fecha</th>
-                    <th>Usuario</th>
-                    <th>Acción</th>
-                    <th>Justificación</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for l in logs %}
+        <div class="table-responsive">
+            <table>
+                <thead>
                     <tr>
-                        <td>{{ l.fecha_hora|date:"d/m/Y H:i:s" }}</td>
-                        <td>{% if l.usuario %}{{ l.usuario.nombre }}{% else %}Sistema{% endif %}</td>
-                        <td><code>{{ l.accion }}</code></td>
-                        <td>{{ l.justificacion }}</td>
+                        <th>Fecha</th>
+                        <th>Usuario</th>
+                        <th>Acción</th>
+                        <th>Justificación</th>
                     </tr>
-                {% empty %}
-                    <tr><td colspan="4">Sin registros de auditoría específicos para este caso.</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for l in logs %}
+                        <tr>
+                            <td>{{ l.fecha_hora|date:"d/m/Y H:i:s" }}</td>
+                            <td>{% if l.usuario %}{{ l.usuario.nombre }}{% else %}Sistema{% endif %}</td>
+                            <td><code>{{ l.accion }}</code></td>
+                            <td>{{ l.justificacion }}</td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="4">Sin registros de auditoría específicos para este caso.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
+
+<script>
+(function () {
+    document.querySelectorAll('input[name="temperatura"], input[name="temperatura_reinspeccion"]').forEach(function (campo) {
+        campo.addEventListener('input', function () {
+            let limpio = this.value.replace(/[^0-9.,-]/g, '');
+            if (limpio.indexOf('-') > 0) {
+                limpio = limpio.replace(/-/g, '');
+            }
+            const signo = limpio.startsWith('-') ? '-' : '';
+            const cuerpo = limpio.replace(/-/g, '');
+            this.value = signo + cuerpo;
+        });
+    });
+})();
+</script>
 </body>
 </html>

@@ -5,6 +5,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib import messages
 from django.core.signing import BadSignature, Signer
+from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -502,6 +503,10 @@ def vista_matriz_riesgo(request):
 @login_requerido_rbac(roles_permitidos=['ADMIN'])
 def vista_usuarios(request):
     usuario = request.usuario_actual
+    usuario_editar = None
+    editar_id_get = request.GET.get('editar', '').strip()
+    if editar_id_get.isdigit():
+        usuario_editar = Usuario.objects.filter(pk=int(editar_id_get)).first()
 
     if request.method == 'POST':
         accion_form = request.POST.get('accion_form', '').strip()
@@ -551,25 +556,81 @@ def vista_usuarios(request):
                 messages.success(request, f'Usuario {nuevo_u.nombre} creado correctamente.')
                 return redirect('gestion_usuarios')
 
-            if accion_form == 'toggle_estado':
+            if accion_form == 'editar_usuario':
+                target_id = int(request.POST.get('usuario_id', '0'))
+                target = get_object_or_404(Usuario, pk=target_id)
+
+                nombre = request.POST.get('nombre', '').strip()
+                email = request.POST.get('email', '').strip().lower()
+                password = request.POST.get('password', '')
+                rol = request.POST.get('rol', '').strip()
+                local_id = request.POST.get('local_id', '').strip()
+
+                roles_validos = [r[0] for r in Usuario.ROLES]
+                if len(nombre) < 3:
+                    raise ErrorValidacionInspeccion('El nombre debe tener al menos 3 caracteres.')
+                if '@' not in email or Usuario.objects.filter(email__iexact=email).exclude(pk=target.pk).exists():
+                    raise ErrorValidacionInspeccion('Correo inválido o ya registrado en otra cuenta.')
+                if password and len(password) < 6:
+                    raise ErrorValidacionInspeccion('Si cambias la contraseña, debe tener al menos 6 caracteres.')
+                if rol not in roles_validos:
+                    raise ErrorValidacionInspeccion('Rol seleccionado no válido.')
+
+                local_asignado = None
+                if rol == 'JEFE_LOCAL':
+                    if not local_id:
+                        raise ErrorValidacionInspeccion('Un Jefe de Local debe tener un local asignado.')
+                    local_asignado = get_object_or_404(Local, pk=int(local_id), activo=True)
+                elif local_id:
+                    local_asignado = Local.objects.filter(pk=int(local_id), activo=True).first()
+
+                campos_update = ['nombre', 'email', 'rol', 'local_asignado']
+                target.nombre = nombre
+                target.email = email
+                target.rol = rol
+                target.local_asignado = local_asignado
+
+                cambio_clave = False
+                if password:
+                    target.password_hash = hashear_password(password)
+                    campos_update.append('password_hash')
+                    cambio_clave = True
+
+                target.save(update_fields=campos_update)
+
+                LogAuditoria.objects.create(
+                    usuario=usuario,
+                    accion=f'EDICION_USUARIO_{target.id_usuario}',
+                    justificacion=(
+                        f'Usuario #{target.id_usuario} editado: {target.nombre} ({target.email}) '
+                        f'rol={target.rol}, local={local_asignado.nombre_local if local_asignado else "N/A"}'
+                        f'{" [clave actualizada]" if cambio_clave else ""} por {usuario.nombre} [ADMIN].'
+                    ),
+                )
+                messages.success(request, f'Usuario {target.nombre} actualizado correctamente.')
+                return redirect('gestion_usuarios')
+
+            if accion_form == 'eliminar_usuario':
                 target_id = int(request.POST.get('usuario_id', '0'))
                 target = get_object_or_404(Usuario, pk=target_id)
                 if target.id_usuario == usuario.id_usuario:
-                    raise ErrorValidacionInspeccion('No puedes desactivar tu propia cuenta de Administrador activa.')
+                    raise ErrorValidacionInspeccion('No puedes eliminar tu propia cuenta de Administrador activa.')
 
-                target.activo = not target.activo
-                target.save(update_fields=['activo'])
+                datos_eliminado = f'{target.nombre} ({target.email}) [{target.rol}]'
+                eliminado_id = target.id_usuario
+                try:
+                    target.delete()
+                except ProtectedError as exc:
+                    raise ErrorValidacionInspeccion(
+                        'No se puede eliminar este usuario porque tiene inspecciones o historiales asociados.'
+                    ) from exc
 
-                estado_txt = 'ACTIVADO' if target.activo else 'DESACTIVADO'
                 LogAuditoria.objects.create(
                     usuario=usuario,
-                    accion=f'ESTADO_USUARIO_{target.id_usuario}_{estado_txt}',
-                    justificacion=(
-                        f'Cuenta {target.email} [{target.rol}] marcada como {estado_txt} '
-                        f'por {usuario.nombre} [ADMIN].'
-                    ),
+                    accion=f'ELIMINACION_USUARIO_{eliminado_id}',
+                    justificacion=f'Usuario eliminado: {datos_eliminado} por {usuario.nombre} [ADMIN].',
                 )
-                messages.success(request, f'Cuenta {target.email} ahora está {estado_txt}.')
+                messages.success(request, f'Usuario {datos_eliminado} eliminado correctamente.')
                 return redirect('gestion_usuarios')
 
         except (ValueError, ErrorValidacionInspeccion) as exc:
@@ -586,5 +647,6 @@ def vista_usuarios(request):
             'usuarios': usuarios,
             'locales': locales,
             'roles': Usuario.ROLES,
+            'usuario_editar': usuario_editar,
         },
     )

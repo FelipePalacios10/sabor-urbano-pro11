@@ -69,7 +69,9 @@ def evaluar_matriz_riesgo(area_protocolo: str, temperatura: float) -> MatrizRies
 
 def validar_y_guardar_foto(archivo_foto) -> tuple[str, str, int]:
     if not archivo_foto:
-        raise ErrorValidacionInspeccion('Debes adjuntar una fotografía de evidencia.')
+        raise ErrorValidacionInspeccion(
+            'La fotografía de evidencia es obligatoria para registrar la medición.'
+        )
 
     tamano = archivo_foto.size
     if tamano <= 0:
@@ -160,9 +162,19 @@ def registrar_inspeccion_completa(
     observaciones: str,
     archivo_foto,
 ) -> tuple[Inspeccion, Caso, EvidenciaFoto, str]:
-    local = Local.objects.filter(pk=local_id).first()
+    if usuario.rol not in ['INSPECTOR', 'ADMIN']:
+        raise ErrorValidacionInspeccion(
+            'Solo un Inspector o Administrador puede registrar inspecciones.'
+        )
+
+    if not archivo_foto:
+        raise ErrorValidacionInspeccion(
+            'La fotografía de evidencia es obligatoria para registrar la medición.'
+        )
+
+    local = Local.objects.filter(pk=local_id, activo=True).first()
     if not local:
-        raise ErrorValidacionInspeccion('El local seleccionado no existe.')
+        raise ErrorValidacionInspeccion('El local seleccionado no existe o está inactivo.')
 
     regla = evaluar_matriz_riesgo(area_protocolo, temperatura)
     ruta_archivo, hash_sha256, tamano_bytes = validar_y_guardar_foto(archivo_foto)
@@ -223,6 +235,9 @@ def cambiar_estado_caso(
     nuevo_estado: str,
     justificacion: str,
 ) -> Caso:
+    if usuario.rol == 'SECRETARIA':
+        raise ErrorValidacionInspeccion('El perfil Secretaría opera en modo de solo lectura.')
+
     texto_justificacion = (justificacion or '').strip()
     if len(texto_justificacion) < 5:
         raise ErrorValidacionInspeccion(
@@ -271,22 +286,27 @@ def registrar_reinspeccion_caso(
     observaciones: str,
     archivo_foto=None,
 ) -> Caso:
-    if usuario.rol not in ['INSPECTOR', 'SUPERVISOR', 'ADMIN']:
-        raise ErrorValidacionInspeccion('Solo un Inspector (2da visita), Supervisor o Admin puede registrar reinspección.')
+    if usuario.rol not in ['INSPECTOR', 'ADMIN']:
+        raise ErrorValidacionInspeccion(
+            'Solo un Inspector (2da visita) o Administrador puede registrar reinspección.'
+        )
 
     if caso.estado_actual != 'EN_CORRECCION':
         raise ErrorValidacionInspeccion(
             f'La reinspección solo aplica cuando el caso está en EN_CORRECCION (estado actual: {caso.estado_actual}).'
         )
 
+    if not archivo_foto:
+        raise ErrorValidacionInspeccion(
+            'La fotografía de evidencia es obligatoria para registrar la reinspección.'
+        )
+
     texto_obs = (observaciones or '').strip()
     if len(texto_obs) < 5:
         raise ErrorValidacionInspeccion('Debes ingresar observaciones de la 2da visita (mínimo 5 caracteres).')
 
-    detalle_foto = ''
-    if archivo_foto:
-        ruta_foto, hash_foto, _ = validar_y_guardar_foto(archivo_foto)
-        detalle_foto = f' | Foto 2da visita: {ruta_foto} (SHA-256: {hash_foto[:16]}...)'
+    ruta_foto, hash_foto, _ = validar_y_guardar_foto(archivo_foto)
+    detalle_foto = f' | Foto 2da visita: {ruta_foto} (SHA-256: {hash_foto[:16]}...)'
 
     regla_segunda = evaluar_matriz_riesgo(caso.inspeccion.area_protocolo, temperatura_segunda)
     severidad_anterior = caso.matriz.severidad

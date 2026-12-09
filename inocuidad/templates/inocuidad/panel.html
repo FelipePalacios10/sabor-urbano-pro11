@@ -5,35 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sabor Urbano - Dashboard Corporativo de Inocuidad</title>
     <style>
+        * { box-sizing: border-box; }
         body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
         .wrap { max-width: 1180px; margin: 0 auto; }
         .topbar { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 16px 20px; border-radius: 10px; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; }
         .syncbar { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 10px 16px; border-radius: 8px; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; font-size: 13px; border: 1px solid #334155; }
-        .sync-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .sync-info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .contador-pill { background: #0f172a; border: 1px solid #475569; padding: 3px 9px; border-radius: 999px; font-weight: bold; color: #38bdf8; font-variant-numeric: tabular-nums; }
-        .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
+        .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
         .card { background: #1e293b; padding: 16px; border-radius: 10px; border: 1px solid #1e293b; }
         .card h3 { margin: 0 0 8px 0; font-size: 12px; color: #94a3b8; text-transform: uppercase; }
         .card .num { font-size: 26px; font-weight: bold; color: #38bdf8; }
         .num-ok { color: #4ade80 !important; }
         .num-crit { color: #f87171 !important; }
         .num-warn { color: #fbbf24 !important; }
-        .btn-logout { background: #dc2626; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; }
-        .btn-primary { background: #16a34a; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; }
-        .btn-sec { background: #0284c7; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; }
-        .btn-filter { background: #334155; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; }
-        .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .btn-logout { background: #dc2626; color: #fff; text-decoration: none; padding: 9px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; text-align: center; }
+        .btn-primary { background: #16a34a; color: #fff; text-decoration: none; padding: 9px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; text-align: center; }
+        .btn-sec { background: #0284c7; color: #fff; text-decoration: none; padding: 9px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; text-align: center; }
+        .btn-filter { background: #334155; color: #fff; text-decoration: none; padding: 9px 14px; border-radius: 6px; font-size: 13px; font-weight: bold; border: none; cursor: pointer; text-align: center; }
+        .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
         .msg-ok { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
         .msg-err { background: #7f1d1d; color: #fecaca; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
         .readonly-banner { background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35); color: #bae6fd; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
         .filter-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; background: #1e293b; padding: 12px 16px; border-radius: 8px; }
         .filter-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; }
-        select { padding: 7px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 13px; }
-        table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; font-size: 13px; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #334155; }
+        select { padding: 9px 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 14px; }
+        .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 10px; background: #1e293b; }
+        table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 13px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #334155; white-space: nowrap; }
         th { background: #020617; color: #94a3b8; font-size: 12px; text-transform: uppercase; }
-        a.caso-link { color: #38bdf8; font-weight: bold; text-decoration: none; }
-        ul { margin: 6px 0 0 0; padding-left: 18px; color: #cbd5e1; font-size: 14px; }
+        a.caso-link { color: #38bdf8; font-weight: bold; text-decoration: none; display: inline-block; padding: 4px 2px; }
+        ul { margin: 6px 0 0 0; padding-left: 18px; color: #cbd5e1; font-size: 14px; line-height: 1.45; }
 
         .sev-conforme { color: #22c55e; font-weight: bold; }
         .sev-leve { color: #facc15; font-weight: bold; }
@@ -45,6 +47,18 @@
         .est-corr { background: rgba(250, 204, 21, 0.16); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.35); }
         .est-reinsp { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); }
         .est-seremi { background: rgba(244, 63, 94, 0.22); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.45); }
+
+        @media (max-width: 680px) {
+            body { padding: 12px; }
+            .topbar, .syncbar, .filter-bar, .card { padding: 12px 14px; }
+            .actions { width: 100%; }
+            .actions a, .actions button { flex: 1 1 calc(50% - 8px); }
+            #btn-actualizar-ahora { width: 100%; }
+            .filter-form { width: 100%; }
+            .filter-form select, .filter-form button { width: 100%; font-size: 16px; }
+            .cards { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+            .card .num { font-size: 22px; }
+        }
     </style>
 </head>
 <body>
@@ -56,7 +70,7 @@
         </div>
         <div class="actions">
             {% if puede_inspeccionar %}
-                <a class="btn-primary" href="{% url 'nueva_inspeccion' %}">+ Nueva Inspección</a>
+                <a class="btn-primary" href="{% url 'nueva_inspeccion' %}">Nueva Inspección</a>
             {% endif %}
             {% if puede_ver_auditoria %}
                 <a class="btn-sec" href="{% url 'auditoria_bitacoras' %}">Consultar Históricos</a>
@@ -65,7 +79,7 @@
                 <a class="btn-sec" href="{% url 'matriz_riesgo' %}">Matriz de Riesgo</a>
             {% endif %}
             {% if puede_gestionar_usuarios %}
-                <a class="btn-sec" href="{% url 'gestion_usuarios' %}">Usuarios (RF07)</a>
+                <a class="btn-sec" href="{% url 'gestion_usuarios' %}">Usuarios</a>
             {% endif %}
             <a class="btn-logout" href="{% url 'logout' %}">Cerrar sesión</a>
         </div>
@@ -74,7 +88,7 @@
     <div class="syncbar">
         <div class="sync-info">
             <span>Última actualización: <strong id="hora-actualizacion">--:--:--</strong></span>
-            <span style="color:#94a3b8;">· Sincronización auto: Polling 60s</span>
+            <span style="color:#94a3b8;">· Polling 60s</span>
             <span class="contador-pill" id="contador-sync">60s</span>
         </div>
         <button type="button" class="btn-sec" id="btn-actualizar-ahora">Actualizar Ahora</button>
@@ -134,54 +148,56 @@
         </div>
     </div>
 
-    <table>
-        <thead>
-            <tr>
-                <th>Caso</th>
-                <th>Local</th>
-                <th>Temp. 1ra</th>
-                <th>Severidad</th>
-                <th>Estado</th>
-                <th>Fecha Límite</th>
-                <th>Evidencia SHA-256</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for c in casos %}
+    <div class="table-responsive">
+        <table>
+            <thead>
                 <tr>
-                    <td><a class="caso-link" href="{% url 'detalle_caso' c.token_url %}">#{{ c.id_caso }}</a></td>
-                    <td>{{ c.inspeccion.local.nombre_local }}</td>
-                    <td>{{ c.inspeccion.temperatura }} °C</td>
-                    <td>
-                        {% if c.matriz.severidad == 'CONFORME' %}
-                            <span class="sev-conforme">{{ c.matriz.get_severidad_display }}</span>
-                        {% elif c.matriz.severidad == 'FALLA_LEVE' %}
-                            <span class="sev-leve">{{ c.matriz.get_severidad_display }}</span>
-                        {% else %}
-                            <span class="sev-critica">{{ c.matriz.get_severidad_display }}</span>
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if c.estado_actual == 'CERRADO_OK' or c.estado_actual == 'CERRADO_EXITOSO' %}
-                            <span class="badge est-ok">{{ c.get_estado_actual_display }}</span>
-                        {% elif c.estado_actual == 'EN_CORRECCION' %}
-                            <span class="badge est-corr">{{ c.get_estado_actual_display }}</span>
-                        {% elif c.estado_actual == 'REINSPECCION' %}
-                            <span class="badge est-reinsp">{{ c.get_estado_actual_display }}</span>
-                        {% elif c.estado_actual == 'ESCALADO_SEREMI' %}
-                            <span class="badge est-seremi">{{ c.get_estado_actual_display }}</span>
-                        {% else %}
-                            <span class="badge est-desv">{{ c.get_estado_actual_display }}</span>
-                        {% endif %}
-                    </td>
-                    <td>{% if c.fecha_limite %}{{ c.fecha_limite|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
-                    <td>{% if c.inspeccion.evidencia_foto %}<code>{{ c.inspeccion.evidencia_foto.hash_sha256|slice:":16" }}...</code>{% else %}—{% endif %}</td>
+                    <th>Caso</th>
+                    <th>Local</th>
+                    <th>Temp. 1ra</th>
+                    <th>Severidad</th>
+                    <th>Estado</th>
+                    <th>Fecha Límite</th>
+                    <th>Evidencia SHA-256</th>
                 </tr>
-            {% empty %}
-                <tr><td colspan="7">No hay casos registrados para el filtro seleccionado.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
+            </thead>
+            <tbody>
+                {% for c in casos %}
+                    <tr>
+                        <td><a class="caso-link" href="{% url 'detalle_caso' c.token_url %}">#{{ c.id_caso }}</a></td>
+                        <td>{{ c.inspeccion.local.nombre_local }}</td>
+                        <td>{{ c.inspeccion.temperatura|floatformat:"-2" }} °C</td>
+                        <td>
+                            {% if c.matriz.severidad == 'CONFORME' %}
+                                <span class="sev-conforme">{{ c.matriz.get_severidad_display }}</span>
+                            {% elif c.matriz.severidad == 'FALLA_LEVE' %}
+                                <span class="sev-leve">{{ c.matriz.get_severidad_display }}</span>
+                            {% else %}
+                                <span class="sev-critica">{{ c.matriz.get_severidad_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if c.estado_actual == 'CERRADO_OK' or c.estado_actual == 'CERRADO_EXITOSO' %}
+                                <span class="badge est-ok">{{ c.get_estado_actual_display }}</span>
+                            {% elif c.estado_actual == 'EN_CORRECCION' %}
+                                <span class="badge est-corr">{{ c.get_estado_actual_display }}</span>
+                            {% elif c.estado_actual == 'REINSPECCION' %}
+                                <span class="badge est-reinsp">{{ c.get_estado_actual_display }}</span>
+                            {% elif c.estado_actual == 'ESCALADO_SEREMI' %}
+                                <span class="badge est-seremi">{{ c.get_estado_actual_display }}</span>
+                            {% else %}
+                                <span class="badge est-desv">{{ c.get_estado_actual_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{% if c.fecha_limite %}{{ c.fecha_limite|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
+                        <td>{% if c.inspeccion.evidencia_foto %}<code>{{ c.inspeccion.evidencia_foto.hash_sha256|slice:":16" }}...</code>{% else %}—{% endif %}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="7">No hay casos registrados para el filtro seleccionado.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
 </div>
 
 <script>
