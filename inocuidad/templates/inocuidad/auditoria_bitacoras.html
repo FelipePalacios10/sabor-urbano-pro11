@@ -3,32 +3,53 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sabor Urbano - Bitácoras y Auditoría</title>
+    <title>SABOR URBANO - Bitácoras y Auditoría</title>
     <style>
         * { box-sizing: border-box; }
-        body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
-        .wrap { max-width: 960px; margin: 0 auto; }
-        .card { background: #1e293b; padding: 20px; border-radius: 10px; margin-bottom: 18px; }
-        h2, h3 { margin-top: 0; color: #38bdf8; }
-        a.btn { display: inline-block; padding: 9px 14px; border-radius: 6px; background: #334155; color: #f8fafc; text-decoration: none; font-size: 13px; margin-bottom: 14px; font-weight: bold; }
-        .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-        table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 13px; }
-        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
-        th { background: #020617; color: #94a3b8; }
+        body { font-family: 'Courier New', Courier, monospace; background: #eef2f6; color: #0f172a; margin: 0; padding: 20px; }
+        .wrap { max-width: 980px; margin: 0 auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08); overflow: hidden; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; background: #0b192c; color: #ffffff; padding: 16px 22px; flex-wrap: wrap; gap: 10px; }
+        .section { padding: 18px 22px; border-bottom: 1px solid #e2e8f0; }
+        .section:last-child { border-bottom: none; }
+        h2, h3 { margin: 0 0 12px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; color: #0f172a; }
+        a.btn-back {
+            display: inline-block;
+            padding: 7px 12px;
+            border-radius: 4px;
+            background: #ffffff;
+            color: #0f172a;
+            border: 1px solid #cbd5e1;
+            text-decoration: none;
+            font-size: 12px;
+            font-weight: bold;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        a.btn-back:hover, a.btn-back:active {
+            background: #ea580c;
+            color: #ffffff;
+            border-color: #c2410c;
+        }
+        .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid #cbd5e1; border-radius: 4px; background: #ffffff; }
+        table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 12px; }
+        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+        th { background: #f8fafc; color: #334155; font-size: 11px; text-transform: uppercase; }
+        tr:last-child td { border-bottom: none; }
 
         @media (max-width: 680px) {
-            body { padding: 12px; }
-            .card { padding: 15px; }
+            body { padding: 10px; }
+            .topbar, .section { padding: 14px; }
         }
     </style>
 </head>
 <body>
 <div class="wrap">
-    <a class="btn" href="{% url 'panel' token_sesion %}">← Volver al panel</a>
+    <div class="topbar">
+        <h2 style="margin:0; color:#ffffff; font-size:15px;">SABOR URBANO - Bitácora JSON y Auditoría</h2>
+        <a class="btn-back" href="{% url 'panel' token_sesion %}">Volver al panel</a>
+    </div>
 
-    <div class="card">
-        <h2>Bitácora JSON y Auditoría del Sistema</h2>
-        <p style="font-size:13px;color:#94a3b8;margin-top:0;">Consultado por: <strong>{{ usuario.nombre }}</strong> ({{ usuario.rol }})</p>
+    <div class="section">
+        <p style="font-size:12px;color:#475569;margin:0 0 14px 0;">Consultado por: <strong>{{ usuario.nombre }}</strong> ({{ usuario.rol }})</p>
 
         <h3>Archivos de Bitácora JSON</h3>
         <div class="table-responsive">
@@ -47,7 +68,7 @@
         </div>
     </div>
 
-    <div class="card">
+    <div class="section">
         <h3>Registro de Auditoría (LOG_AUDITORIA)</h3>
         <div class="table-responsive">
             <table>

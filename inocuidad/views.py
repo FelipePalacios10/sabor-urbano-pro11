@@ -32,30 +32,6 @@ from inocuidad.services import (
     registrar_reinspeccion_caso,
 )
 
-PERMISOS_POR_ROL = {
-    'INSPECTOR': [
-        'Registrar mediciones de temperatura y evidencia fotográfica (RF02/RNF05)',
-        'Registrar segunda visita / reinspección en terreno (RF04)',
-    ],
-    'JEFE_LOCAL': [
-        'Consultar desviaciones, evidencia fotográfica y plazos exclusivamente de su local asignado (RF01/RF03)',
-        'Declarar medida correctiva y pasar caso a En Corrección (RF04)',
-    ],
-    'SUPERVISOR': [
-        'Supervisar casos globales y visualizar evidencia fotográfica auditada (RF01)',
-        'Autorizar correcciones y escalar casos con registro obligatorio en LOG_AUDITORIA (RF05)',
-        'Parametrizar rangos y plazos de la Matriz de Riesgo (RF03 / CAL-04)',
-    ],
-    'SECRETARIA': [
-        'Modo lectura exclusivo: consulta centralizada de inspecciones, evidencia fotográfica y bitácoras sin edición (RF01/RF06)',
-    ],
-    'ADMIN': [
-        'Acceso consolidado total a locales, casos, evidencia fotográfica y bitácoras (RF06)',
-        'Parametrizar Matriz de Riesgo (RF03)',
-        'Administración de cuentas y roles de usuario (RF07)',
-    ],
-}
-
 _firmador_caso = Signer(salt='sabor-urbano-caso-v1')
 _firmador_sesion = Signer(salt='sabor-urbano-sesion-v1')
 
@@ -88,10 +64,6 @@ def obtener_usuario_sesion(request):
 
 
 def vista_login(request):
-    usuario_actual = obtener_usuario_sesion(request)
-    if usuario_actual:
-        return redirect('panel', token_sesion=generar_token_sesion(usuario_actual))
-
     if request.method == 'POST':
         email = request.POST.get('email', '').strip()
         password = request.POST.get('password', '')
@@ -104,7 +76,7 @@ def vista_login(request):
         request.session.cycle_key()
         request.session['usuario_id'] = usuario.id_usuario
         request.session['usuario_rol'] = usuario.rol
-        request.session.set_expiry(28800)
+        request.session.set_expiry(0)
 
         LogAuditoria.objects.create(
             usuario=usuario,
@@ -180,7 +152,6 @@ def vista_panel(request, token_sesion: str):
     contexto = {
         'usuario': usuario,
         'token_sesion': request.token_sesion,
-        'permisos': PERMISOS_POR_ROL.get(usuario.rol, []),
         'locales': locales_base,
         'locales_filtro': locales_base,
         'local_filtro_id': local_filtro_id,
@@ -241,7 +212,7 @@ def vista_nueva_inspeccion(request):
             )
             return redirect('detalle_caso', token=generar_token_caso(caso.id_caso))
         except ValueError:
-            messages.error(request, 'Error: El valor de temperatura debe ser numérico (Ej: -15.5).')
+            messages.error(request, 'Error: El valor de temperatura debe ser numérico (Ej: -18 o 4).')
         except ErrorValidacionInspeccion as exc:
             messages.error(request, str(exc))
         except Local.DoesNotExist:
@@ -325,7 +296,14 @@ def vista_detalle_caso(request, token: str):
             messages.error(request, str(exc))
 
     historial = caso.historial_estados.select_related('usuario').order_by('-fecha_cambio')
-    logs = LogAuditoria.objects.filter(accion__icontains=f'_{caso.id_caso}').select_related('usuario').order_by('-fecha_hora')
+    puede_ver_bitacora_caso = usuario.rol in ['ADMIN', 'SUPERVISOR', 'SECRETARIA']
+    logs = (
+        LogAuditoria.objects.filter(accion__icontains=f'_{caso.id_caso}')
+        .select_related('usuario')
+        .order_by('-fecha_hora')
+        if puede_ver_bitacora_caso
+        else []
+    )
 
     puede_gestionar_estado = (
         usuario.rol in ['JEFE_LOCAL', 'SUPERVISOR', 'ADMIN']
@@ -352,6 +330,7 @@ def vista_detalle_caso(request, token: str):
             'puede_gestionar_estado': puede_gestionar_estado,
             'puede_reinspeccionar': puede_reinspeccionar,
             'puede_ver_evidencia': puede_ver_evidencia,
+            'puede_ver_bitacora_caso': puede_ver_bitacora_caso,
         },
     )
 

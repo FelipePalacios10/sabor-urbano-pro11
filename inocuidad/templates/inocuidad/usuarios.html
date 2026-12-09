@@ -3,43 +3,74 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestión de Usuarios (RF07) - Sabor Urbano</title>
+    <title>SABOR URBANO - Gestión de Usuarios y Permisos</title>
     <style>
         * { box-sizing: border-box; }
-        body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
-        .wrap { max-width: 1120px; margin: 0 auto; }
-        .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 12px; }
-        .card { background: #1e293b; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
-        h2, h3 { margin-top: 0; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-        label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 5px; font-weight: bold; }
-        input, select { width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 16px; }
-        .btn { display: inline-block; padding: 9px 14px; border-radius: 6px; border: none; font-weight: bold; cursor: pointer; text-decoration: none; font-size: 13px; text-align: center; }
-        .btn-back { background: #334155; color: #fff; }
-        .btn-primary { background: #16a34a; color: #fff; }
-        .btn-edit { background: #0284c7; color: #fff; }
-        .btn-danger { background: #dc2626; color: #fff; }
-        .msg-ok { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
-        .msg-err { background: #7f1d1d; color: #fecaca; padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
-        .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-        table { width: 100%; min-width: 720px; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; font-size: 13px; }
-        th, td { padding: 11px; text-align: left; border-bottom: 1px solid #334155; white-space: nowrap; }
-        th { background: #020617; color: #94a3b8; font-size: 12px; text-transform: uppercase; }
-        .row-actions { display: flex; gap: 8px; align-items: center; }
+        body { font-family: 'Courier New', Courier, monospace; background: #eef2f6; color: #0f172a; margin: 0; padding: 20px; }
+        .wrap { max-width: 1120px; margin: 0 auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08); overflow: hidden; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; background: #0b192c; color: #ffffff; padding: 16px 22px; flex-wrap: wrap; gap: 12px; }
+        .brand-title { font-size: 16px; font-weight: bold; }
+        .user-pill { border: 1px solid rgba(255, 255, 255, 0.35); padding: 6px 12px; border-radius: 4px; font-size: 12px; color: #f8fafc; background: rgba(255, 255, 255, 0.06); }
+        .section { padding: 18px 22px; border-bottom: 1px solid #e2e8f0; }
+        .section:last-child { border-bottom: none; }
+        .section-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+        .section-title { margin: 0; font-size: 13px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; color: #0f172a; }
+        .count-pill { border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; }
+        label { display: block; font-size: 12px; color: #334155; margin-bottom: 5px; font-weight: bold; }
+        input, select { width: 100%; padding: 9px 10px; border-radius: 4px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-family: inherit; font-size: 15px; }
+        .btn {
+            display: inline-block;
+            padding: 8px 13px;
+            border-radius: 4px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #0f172a;
+            font-family: inherit;
+            font-weight: bold;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 12px;
+            text-align: center;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        .btn:hover, .btn:active {
+            background: #ea580c;
+            color: #ffffff;
+            border-color: #c2410c;
+        }
+        .btn-danger { color: #991b1b; border-color: #fca5a5; }
+        .msg-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 10px 14px; border-radius: 4px; margin: 14px 22px 0; font-size: 12px; font-weight: bold; }
+        .msg-err { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 10px 14px; border-radius: 4px; margin: 14px 22px 0; font-size: 12px; font-weight: bold; }
+        .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid #cbd5e1; border-radius: 4px; background: #ffffff; }
+        table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 12px; }
+        th, td { padding: 11px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+        th { background: #f8fafc; color: #334155; font-size: 11px; font-weight: bold; text-transform: uppercase; }
+        tr:last-child td { border-bottom: none; }
+        .row-actions { display: flex; gap: 6px; align-items: center; }
         .form-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
+        .rol-pill { display: inline-block; padding: 3px 8px; border-radius: 3px; font-size: 11px; font-weight: bold; background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
+        .rol-sec { background: #f3e8ff; color: #6b21a8; border-color: #d8b4fe; }
+        .rol-jefe { background: #ffedd5; color: #9a3412; border-color: #fdba74; }
+        .rol-sup { background: #e0e7ff; color: #3730a3; border-color: #a5b4fc; }
+        .rol-adm { background: #dcfce7; color: #166534; border-color: #86efac; }
 
         @media (max-width: 680px) {
-            body { padding: 12px; }
-            .card { padding: 15px; }
-            .form-actions .btn { width: 100%; padding: 12px; }
+            body { padding: 10px; }
+            .topbar, .section { padding: 12px 14px; }
+            .msg-ok, .msg-err { margin: 10px 14px 0; }
+            .form-actions .btn { width: 100%; padding: 11px; }
         }
     </style>
 </head>
 <body>
 <div class="wrap">
     <div class="topbar">
-        <h2 style="margin:0;">Administración de Usuarios y Roles (RF07)</h2>
-        <a class="btn btn-back" href="{% url 'panel' token_sesion %}">← Volver al panel</a>
+        <div class="brand-title">SABOR URBANO - Gestión de Usuarios y Permisos</div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <span class="user-pill">Admin: {{ usuario.nombre }}</span>
+            <a class="btn btn-back" href="{% url 'panel' token_sesion %}">Panel</a>
+        </div>
     </div>
 
     {% if messages %}
@@ -49,8 +80,11 @@
     {% endif %}
 
     {% if usuario_editar %}
-        <div class="card" style="border: 1px solid #0284c7;">
-            <h3>Editar Usuario #{{ usuario_editar.id_usuario }} — {{ usuario_editar.nombre }}</h3>
+        <div class="section" style="background: #f8fafc;">
+            <div class="section-head">
+                <h2 class="section-title">Editar Usuario #{{ usuario_editar.id_usuario }} — {{ usuario_editar.nombre }}</h2>
+                <span class="count-pill">Control de Acceso Basado en Roles (RBAC)</span>
+            </div>
             <form method="post">
                 {% csrf_token %}
                 <input type="hidden" name="accion_form" value="editar_usuario">
@@ -91,15 +125,18 @@
                 </div>
 
                 <div class="form-actions">
-                    <button class="btn btn-edit" type="submit">Guardar Cambios</button>
-                    <a class="btn btn-back" href="{% url 'gestion_usuarios' %}">Cancelar edición</a>
+                    <button class="btn btn-primary" type="submit">Guardar Cambios</button>
+                    <a class="btn btn-edit" href="{% url 'gestion_usuarios' %}">Cancelar edición</a>
                 </div>
             </form>
         </div>
     {% endif %}
 
-    <div class="card">
-        <h3>Registrar Nuevo Usuario</h3>
+    <div class="section">
+        <div class="section-head">
+            <h2 class="section-title">Registrar Nuevo Usuario</h2>
+            <span class="count-pill">Control de Acceso Basado en Roles (RBAC)</span>
+        </div>
         <form method="post">
             {% csrf_token %}
             <input type="hidden" name="accion_form" value="crear_usuario">
@@ -137,21 +174,24 @@
             </div>
 
             <div class="form-actions">
-                <button class="btn btn-primary" type="submit">Crear Usuario</button>
+                <button class="btn btn-primary" type="submit">Crear Nuevo Usuario</button>
             </div>
         </form>
     </div>
 
-    <div class="card">
-        <h3>Cuentas Registradas</h3>
+    <div class="section">
+        <div class="section-head">
+            <h2 class="section-title">Cuentas Registradas en la Plataforma</h2>
+            <span class="count-pill">{{ usuarios|length }} cuentas</span>
+        </div>
         <div class="table-responsive">
             <table>
                 <thead>
                     <tr>
                         <th>ID</th>
                         <th>Nombre</th>
-                        <th>Correo</th>
-                        <th>Rol</th>
+                        <th>Email Corporativo</th>
+                        <th>Rol Asignado</th>
                         <th>Local Asignado</th>
                         <th>Acciones</th>
                     </tr>
@@ -159,14 +199,26 @@
                 <tbody>
                     {% for u in usuarios %}
                         <tr>
-                            <td>#{{ u.id_usuario }}</td>
+                            <td><strong>{{ u.id_usuario|stringformat:"02d" }}</strong></td>
                             <td>{{ u.nombre }}</td>
                             <td>{{ u.email }}</td>
-                            <td><strong>{{ u.rol }}</strong></td>
+                            <td>
+                                {% if u.rol == 'SECRETARIA' %}
+                                    <span class="rol-pill rol-sec">{{ u.rol }}</span>
+                                {% elif u.rol == 'JEFE_LOCAL' %}
+                                    <span class="rol-pill rol-jefe">{{ u.rol }}</span>
+                                {% elif u.rol == 'SUPERVISOR' %}
+                                    <span class="rol-pill rol-sup">{{ u.rol }}</span>
+                                {% elif u.rol == 'ADMIN' %}
+                                    <span class="rol-pill rol-adm">{{ u.rol }}</span>
+                                {% else %}
+                                    <span class="rol-pill">{{ u.rol }}</span>
+                                {% endif %}
+                            </td>
                             <td>{% if u.local_asignado %}{{ u.local_asignado.nombre_local }}{% else %}Global / N/A{% endif %}</td>
                             <td>
                                 {% if u.id_usuario == usuario.id_usuario %}
-                                    <span style="color:#94a3b8; font-size:12px;">Sesión actual</span>
+                                    <span style="color:#64748b; font-size:11px;">Sesión actual</span>
                                 {% else %}
                                     <div class="row-actions">
                                         <a class="btn btn-edit" href="{% url 'gestion_usuarios' %}?editar={{ u.id_usuario }}">Editar</a>

@@ -3,33 +3,57 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sabor Urbano - Matriz de Riesgo</title>
+    <title>SABOR URBANO - Matriz de Riesgo</title>
     <style>
         * { box-sizing: border-box; }
-        body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
-        .wrap { max-width: 1120px; margin: 0 auto; }
-        .card { background: #1e293b; padding: 20px; border-radius: 10px; margin-bottom: 18px; }
-        h2 { margin-top: 0; color: #38bdf8; }
-        a.btn { display: inline-block; padding: 9px 14px; border-radius: 6px; background: #334155; color: #f8fafc; text-decoration: none; font-size: 13px; margin-bottom: 14px; font-weight: bold; }
-        .msg-ok { background: #14532d; color: #bbf7d0; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
-        .msg-err { background: #7f1d1d; color: #fecaca; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
-        .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-        table { width: 100%; min-width: 780px; border-collapse: collapse; font-size: 13px; }
-        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
-        th { background: #020617; color: #94a3b8; }
-        input[type="number"] { width: 88px; padding: 8px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 15px; }
-        input[type="text"] { width: 185px; padding: 8px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 15px; }
-        button { padding: 8px 12px; border: none; border-radius: 6px; background: #0284c7; color: #fff; font-weight: bold; cursor: pointer; font-size: 13px; }
+        body { font-family: 'Courier New', Courier, monospace; background: #eef2f6; color: #0f172a; margin: 0; padding: 20px; }
+        .wrap { max-width: 1120px; margin: 0 auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08); overflow: hidden; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; background: #0b192c; color: #ffffff; padding: 16px 22px; flex-wrap: wrap; gap: 10px; }
+        .section { padding: 18px 22px; }
+        h2 { margin: 0; font-size: 15px; color: #ffffff; }
+        a.btn-back, button {
+            display: inline-block;
+            padding: 7px 12px;
+            border-radius: 4px;
+            background: #ffffff;
+            color: #0f172a;
+            border: 1px solid #cbd5e1;
+            text-decoration: none;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        a.btn-back:hover, a.btn-back:active,
+        button:hover, button:active {
+            background: #ea580c;
+            color: #ffffff;
+            border-color: #c2410c;
+        }
+        .msg-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 10px 14px; border-radius: 4px; margin: 14px 22px 0; font-size: 12px; font-weight: bold; }
+        .msg-err { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 10px 14px; border-radius: 4px; margin: 14px 22px 0; font-size: 12px; font-weight: bold; }
+        .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid #cbd5e1; border-radius: 4px; background: #ffffff; }
+        table { width: 100%; min-width: 780px; border-collapse: collapse; font-size: 12px; }
+        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+        th { background: #f8fafc; color: #334155; font-size: 11px; text-transform: uppercase; }
+        tr:last-child td { border-bottom: none; }
+        input[type="number"] { width: 88px; padding: 7px 8px; border-radius: 4px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-family: inherit; font-size: 14px; }
+        input[type="text"] { width: 185px; padding: 7px 8px; border-radius: 4px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-family: inherit; font-size: 14px; }
 
         @media (max-width: 680px) {
-            body { padding: 12px; }
-            .card { padding: 15px; }
+            body { padding: 10px; }
+            .topbar, .section { padding: 14px; }
+            .msg-ok, .msg-err { margin: 10px 14px 0; }
         }
     </style>
 </head>
 <body>
 <div class="wrap">
-    <a class="btn" href="{% url 'panel' token_sesion %}">← Volver al panel</a>
+    <div class="topbar">
+        <h2>SABOR URBANO - Parametrización de Matriz de Riesgo</h2>
+        <a class="btn-back" href="{% url 'panel' token_sesion %}">Volver al panel</a>
+    </div>
 
     {% if messages %}
         {% for message in messages %}
@@ -37,9 +61,8 @@
         {% endfor %}
     {% endif %}
 
-    <div class="card">
-        <h2>Parametrización de Matriz de Riesgo</h2>
-        <p style="font-size:13px;color:#94a3b8;margin-top:0;">
+    <div class="section">
+        <p style="font-size:12px;color:#475569;margin:0 0 14px 0;">
             Ajusta umbrales de temperatura (°C) y plazos de corrección (horas) sin modificar código. Cada cambio queda registrado en auditoría.
         </p>
 

@@ -3,83 +3,109 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sabor Urbano - Nueva Inspección</title>
+    <title>SABOR URBANO - Nueva Inspección</title>
     <style>
         * { box-sizing: border-box; }
-        body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
-        .container { max-width: 680px; margin: 0 auto; background: #1e293b; padding: 24px; border-radius: 10px; }
-        h2 { margin-top: 0; color: #38bdf8; }
-        label { display: block; margin-top: 14px; font-size: 14px; color: #cbd5e1; font-weight: bold; }
-        select, input, textarea { width: 100%; padding: 12px; margin-top: 6px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 16px; }
-        input[type="file"] { padding: 10px; font-size: 14px; }
-        .actions { display: flex; gap: 12px; margin-top: 20px; align-items: center; flex-wrap: wrap; }
-        button { padding: 13px 18px; border: none; border-radius: 6px; background: #16a34a; color: #fff; font-weight: bold; cursor: pointer; font-size: 15px; }
-        button:hover { background: #15803d; }
-        a.btn-sec { padding: 12px 18px; border-radius: 6px; background: #334155; color: #f8fafc; text-decoration: none; font-size: 14px; text-align: center; font-weight: bold; }
-        .msg-err { background: #7f1d1d; color: #fecaca; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
-        .reglas { margin-top: 22px; background: #0f172a; padding: 14px; border-radius: 8px; font-size: 13px; color: #94a3b8; }
-        .reglas ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.5; }
+        body { font-family: 'Courier New', Courier, monospace; background: #eef2f6; color: #0f172a; margin: 0; padding: 20px; }
+        .wrap { max-width: 720px; margin: 0 auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08); overflow: hidden; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; background: #0b192c; color: #ffffff; padding: 16px 22px; flex-wrap: wrap; gap: 10px; }
+        .brand-title { font-size: 15px; font-weight: bold; }
+        .section { padding: 20px 22px; }
+        .meta-line { font-size: 12px; color: #475569; margin: 0 0 14px 0; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0; }
+        label { display: block; margin-top: 14px; font-size: 12px; color: #0f172a; font-weight: bold; }
+        select, input, textarea { width: 100%; padding: 10px 12px; margin-top: 6px; border-radius: 4px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-family: inherit; font-size: 15px; }
+        input[type="file"] { padding: 8px 10px; font-size: 13px; background: #f8fafc; }
+        .actions { display: flex; gap: 10px; margin-top: 20px; align-items: center; flex-wrap: wrap; }
+        button.btn-cta, a.btn-sec {
+            padding: 10px 15px;
+            border-radius: 4px;
+            background: #ffffff;
+            color: #0f172a;
+            border: 1px solid #cbd5e1;
+            text-decoration: none;
+            font-family: inherit;
+            font-size: 12px;
+            text-align: center;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        button.btn-cta:hover, button.btn-cta:active,
+        a.btn-sec:hover, a.btn-sec:active {
+            background: #ea580c;
+            color: #ffffff;
+            border-color: #c2410c;
+        }
+        .msg-err { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 10px 14px; border-radius: 4px; margin-bottom: 14px; font-size: 12px; font-weight: bold; }
+        .reglas { margin-top: 22px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 14px; border-radius: 4px; font-size: 12px; color: #334155; }
+        .reglas ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.55; }
 
         @media (max-width: 680px) {
-            body { padding: 12px; }
-            .container { padding: 16px; }
+            body { padding: 10px; }
+            .topbar, .section { padding: 14px; }
             .actions { flex-direction: column; }
             .actions button, .actions a.btn-sec { width: 100%; }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h2>Registrar Nueva Inspección</h2>
-        <p style="font-size:13px;color:#94a3b8;margin-top:0;">Inspector: <strong>{{ usuario.nombre }}</strong> ({{ usuario.rol }})</p>
+    <div class="wrap">
+        <div class="topbar">
+            <div class="brand-title">SABOR URBANO - Registrar Nueva Inspección</div>
+            <a class="btn-sec" href="{% url 'panel' token_sesion %}">Volver al panel</a>
+        </div>
 
-        {% if messages %}
-            {% for message in messages %}
-                <div class="msg-err">{{ message }}</div>
-            {% endfor %}
-        {% endif %}
+        <div class="section">
+            <p class="meta-line">Inspector: <strong>{{ usuario.nombre }}</strong> ({{ usuario.rol }})</p>
 
-        <form method="post" enctype="multipart/form-data">
-            {% csrf_token %}
-
-            <label for="local_id">Local a inspeccionar</label>
-            <select id="local_id" name="local_id" required>
-                {% for local in locales %}
-                    <option value="{{ local.id_local }}" {% if usuario.local_asignado and usuario.local_asignado.id_local == local.id_local %}selected{% endif %}>
-                        {{ local.nombre_local }} — {{ local.direccion }}
-                    </option>
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="msg-err">{{ message }}</div>
                 {% endfor %}
-            </select>
+            {% endif %}
 
-            <label for="area_protocolo">Área / Protocolo</label>
-            <select id="area_protocolo" name="area_protocolo" required>
-                {% for area in areas %}
-                    <option value="{{ area }}">{{ area }}</option>
-                {% endfor %}
-            </select>
+            <form method="post" enctype="multipart/form-data">
+                {% csrf_token %}
 
-            <label for="temperatura">Temperatura registrada (°C)</label>
-            <input type="text" pattern="^-?\d+([.,]\d+)?$" id="temperatura" name="temperatura" placeholder="Ej: -15 (Conforme), -8 (Leve), -2 (Crítica)" required>
+                <label for="local_id">Local a inspeccionar</label>
+                <select id="local_id" name="local_id" required>
+                    {% for local in locales %}
+                        <option value="{{ local.id_local }}" {% if usuario.local_asignado and usuario.local_asignado.id_local == local.id_local %}selected{% endif %}>
+                            {{ local.nombre_local }} - {{ local.direccion }}
+                        </option>
+                    {% endfor %}
+                </select>
 
-            <label for="foto_evidencia">Evidencia fotográfica (JPG/PNG/WEBP, máx. 25 MB)</label>
-            <input type="file" id="foto_evidencia" name="foto_evidencia" accept="image/jpeg,image/png,image/webp" capture="environment" required>
+                <label for="area_protocolo">Área / Protocolo</label>
+                <select id="area_protocolo" name="area_protocolo" required>
+                    {% for area in areas %}
+                        <option value="{{ area }}">{{ area }}</option>
+                    {% endfor %}
+                </select>
 
-            <label for="observaciones">Observaciones de terreno</label>
-            <textarea id="observaciones" name="observaciones" rows="3" placeholder="Detalle del termómetro, estado de puerta o producto..."></textarea>
+                <label for="temperatura">Temperatura registrada (°C)</label>
+                <input type="text" pattern="^-?\d+([.,]\d+)?$" id="temperatura" name="temperatura" placeholder="Ej: -18 o 4" required>
 
-            <div class="actions">
-                <button type="submit">Guardar Inspección y Evaluar Riesgo</button>
-                <a class="btn-sec" href="{% url 'panel' token_sesion %}">← Volver al panel</a>
+                <label for="foto_evidencia">Evidencia fotográfica (JPG/PNG/WEBP, máx. 25 MB)</label>
+                <input type="file" id="foto_evidencia" name="foto_evidencia" accept="image/jpeg,image/png,image/webp" capture="environment" required>
+
+                <label for="observaciones">Observaciones de terreno</label>
+                <textarea id="observaciones" name="observaciones" rows="3" placeholder="Detalle del termómetro, estado de puerta o producto..."></textarea>
+
+                <div class="actions">
+                    <button type="submit" class="btn-cta">Guardar Inspección y Evaluar Riesgo</button>
+                    <a class="btn-sec" href="{% url 'panel' token_sesion %}">Cancelar</a>
+                </div>
+            </form>
+
+            <div class="reglas">
+                <strong>REGLAS ACTIVAS EN MATRIZ DE RIESGO:</strong>
+                <ul>
+                    {% for r in reglas %}
+                        <li>{{ r.area_protocolo }}: {{ r.temp_min }}°C a {{ r.temp_max }}°C -> <strong>{{ r.get_severidad_display }}</strong> (Plazo: {{ r.plazo_horas }} h)</li>
+                    {% endfor %}
+                </ul>
             </div>
-        </form>
-
-        <div class="reglas">
-            <strong>Reglas activas en Matriz de Riesgo:</strong>
-            <ul>
-                {% for r in reglas %}
-                    <li>{{ r.area_protocolo }}: {{ r.temp_min }}°C a {{ r.temp_max }}°C → <strong>{{ r.get_severidad_display }}</strong> (Plazo: {{ r.plazo_horas }} h)</li>
-                {% endfor %}
-            </ul>
         </div>
     </div>
 

@@ -17,7 +17,7 @@ from inocuidad.models import (
     Usuario,
 )
 
-MAX_FOTO_BYTES = 25 * 1024 * 1024  # 25 MB
+MAX_FOTO_BYTES = 25 * 1024 * 1024
 EXTENSIONES_PERMITIDAS = {'.jpg', '.jpeg', '.png', '.webp'}
 
 TRANSICIONES_POR_ROL = {
@@ -26,11 +26,11 @@ TRANSICIONES_POR_ROL = {
     },
     'SUPERVISOR': {
         'CON_DESVIACION': ['EN_CORRECCION', 'ESCALADO_SEREMI'],
-        'EN_CORRECCION': ['ESCALADO_SEREMI'],
+        'EN_CORRECCION': ['CON_DESVIACION', 'CERRADO_EXITOSO', 'ESCALADO_SEREMI'],
     },
     'ADMIN': {
         'CON_DESVIACION': ['EN_CORRECCION', 'ESCALADO_SEREMI'],
-        'EN_CORRECCION': ['ESCALADO_SEREMI'],
+        'EN_CORRECCION': ['CON_DESVIACION', 'CERRADO_EXITOSO', 'ESCALADO_SEREMI'],
     },
 }
 
@@ -44,26 +44,24 @@ def evaluar_matriz_riesgo(area_protocolo: str, temperatura: float) -> MatrizRies
         area_protocolo=area_protocolo,
         temp_min__lte=temperatura,
         temp_max__gte=temperatura,
-    ).first()
+    ).order_by('id_matriz').first()
 
     if not regla:
-        if temperatura <= -12.0:
-            regla = MatrizRiesgo.objects.filter(
-                area_protocolo=area_protocolo, severidad='CONFORME'
-            ).first()
-        elif temperatura <= -5.0:
-            regla = MatrizRiesgo.objects.filter(
-                area_protocolo=area_protocolo, severidad='FALLA_LEVE'
-            ).first()
-        else:
-            regla = MatrizRiesgo.objects.filter(
-                area_protocolo=area_protocolo, severidad='FALLA_CRITICA'
-            ).first()
+        reglas_area = list(MatrizRiesgo.objects.filter(area_protocolo=area_protocolo).order_by('id_matriz'))
+        if not reglas_area:
+            raise ErrorValidacionInspeccion(
+                f'No existe una regla en la Matriz de Riesgo para el área "{area_protocolo}".'
+            )
 
-    if not regla:
-        raise ErrorValidacionInspeccion(
-            f'No existe una regla en la Matriz de Riesgo para el área "{area_protocolo}".'
-        )
+        def distancia_al_rango(r: MatrizRiesgo) -> float:
+            if temperatura < r.temp_min:
+                return r.temp_min - temperatura
+            if temperatura > r.temp_max:
+                return temperatura - r.temp_max
+            return 0.0
+
+        regla = min(reglas_area, key=distancia_al_rango)
+
     return regla
 
 

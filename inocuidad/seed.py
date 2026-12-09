@@ -34,19 +34,31 @@ def run():
         locales_creados[nombre] = obj
 
     reglas_matriz = [
-        ('Cámaras de Congelados', -99.0, -12.0, 'CONFORME', 0),
-        ('Cámaras de Congelados', -11.99, -5.0, 'FALLA_LEVE', 24),
-        ('Cámaras de Congelados', -4.99, 99.0, 'FALLA_CRITICA', 4),
+        ('Cámaras de Congelados', -25, -18, 'CONFORME', 0),
+        ('Cámaras de Congelados', -17, -12, 'FALLA_LEVE', 24),
+        ('Cámaras de Congelados', -11, 30, 'FALLA_CRITICA', 4),
+        ('Cámaras de Refrigeración', 0, 5, 'CONFORME', 0),
+        ('Cámaras de Refrigeración', 6, 8, 'FALLA_LEVE', 24),
+        ('Cámaras de Refrigeración', 9, 30, 'FALLA_CRITICA', 4),
     ]
 
     for area, t_min, t_max, sev, plazo in reglas_matriz:
-        MatrizRiesgo.objects.get_or_create(
+        regla, creada = MatrizRiesgo.objects.get_or_create(
             area_protocolo=area,
-            temp_min=t_min,
-            temp_max=t_max,
             severidad=sev,
-            defaults={'plazo_horas': plazo},
+            defaults={
+                'temp_min': t_min,
+                'temp_max': t_max,
+                'plazo_horas': plazo,
+            },
         )
+        if not creada and (
+            regla.temp_min != t_min or regla.temp_max != t_max or regla.plazo_horas != plazo
+        ):
+            regla.temp_min = t_min
+            regla.temp_max = t_max
+            regla.plazo_horas = plazo
+            regla.save(update_fields=['temp_min', 'temp_max', 'plazo_horas'])
 
     clave_hash = hash_password('1234')
     usuarios_data = [
