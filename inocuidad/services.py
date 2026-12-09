@@ -303,10 +303,29 @@ def registrar_reinspeccion_caso(
     if len(texto_obs) < 5:
         raise ErrorValidacionInspeccion('Debes ingresar observaciones de la 2da visita (mínimo 5 caracteres).')
 
-    ruta_foto, hash_foto, _ = validar_y_guardar_foto(archivo_foto)
+    ruta_foto, hash_foto, tamano_foto = validar_y_guardar_foto(archivo_foto)
     detalle_foto = f' | Foto 2da visita: {ruta_foto} (SHA-256: {hash_foto[:16]}...)'
 
-    regla_segunda = evaluar_matriz_riesgo(caso.inspeccion.area_protocolo, temperatura_segunda)
+    inspeccion = caso.inspeccion
+    temperatura_anterior = inspeccion.temperatura
+    inspeccion.temperatura = temperatura_segunda
+    inspeccion.save(update_fields=['temperatura'])
+
+    evidencia = getattr(inspeccion, 'evidencia_foto', None)
+    if evidencia:
+        evidencia.ruta_archivo = ruta_foto
+        evidencia.hash_sha256 = hash_foto
+        evidencia.tamano_bytes = tamano_foto
+        evidencia.save(update_fields=['ruta_archivo', 'hash_sha256', 'tamano_bytes'])
+    else:
+        EvidenciaFoto.objects.create(
+            inspeccion=inspeccion,
+            ruta_archivo=ruta_foto,
+            hash_sha256=hash_foto,
+            tamano_bytes=tamano_foto,
+        )
+
+    regla_segunda = evaluar_matriz_riesgo(inspeccion.area_protocolo, temperatura_segunda)
     severidad_anterior = caso.matriz.severidad
     estado_anterior = caso.estado_actual
 
@@ -337,7 +356,7 @@ def registrar_reinspeccion_caso(
         usuario=usuario,
         accion=f'REINSPECCION_CASO_{caso.id_caso}',
         justificacion=(
-            f'2da visita Caso #{caso.id_caso}: {temperatura_segunda}°C '
+            f'2da visita Caso #{caso.id_caso}: {temperatura_anterior}°C -> {temperatura_segunda}°C '
             f'({severidad_anterior} -> {regla_segunda.severidad} | '
             f'{estado_anterior} -> REINSPECCION -> {estado_final}). '
             f'Obs: {texto_obs}{detalle_foto}'
